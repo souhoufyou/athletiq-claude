@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { getAdaptiveSnapshot, type AdaptiveSnapshot } from "@/lib/adaptiveInsights";
 import { estimateCalories } from "@/lib/calories";
 import { getSessionImage } from "@/lib/session-images";
 import { useCoachStorage } from "@/lib/storage";
 import { formatDurationLong } from "@/lib/time";
-import type { CompletedSession, PlannedSession, Weekday } from "@/types/training";
+import type { CompletedSession, PlannedSession, UserSettings, Weekday } from "@/types/training";
 
 export function Dashboard() {
   const {
@@ -26,9 +27,12 @@ export function Dashboard() {
   const activeToday = activeSession?.dateKey === dateKey && activeSession.sessionId === todaySession.id;
   const weeklySessions = getSessionsThisWeek(history);
   const cardioDone = countCardioThisWeek(weeklySessions);
-  const benchPerformance = getLastBenchPerformance(history);
-  const judoTonight = settings.judoDays.includes(getTodayWeekday());
+  const lastCompound = getLastCompoundPerformance(history, currentProgram);
+  const todayExternalSports = getTodayExternalSports(settings);
+  const hasEveningSport = settings.externalSports.length > 0 || settings.judoDays.length > 0;
+  const eveningSportTonight = todayExternalSports.length > 0;
   const streak = computeStreak(history);
+  const adaptiveSnapshot = getAdaptiveSnapshot(settings, currentProgram, history);
 
   // Latest session enrichment
   const latestPlanned = latest ? currentProgram.find((s) => s.id === latest.sessionId) : undefined;
@@ -72,10 +76,12 @@ export function Dashboard() {
             <p className="mt-2 text-sm font-semibold text-white/70">{todaySession.focus}</p>
           </div>
 
-          <div className="mt-5 grid grid-cols-3 gap-2 text-center">
+          <div className={`mt-5 grid gap-2 text-center ${hasEveningSport ? "grid-cols-3" : "grid-cols-2"}`}>
             <DashboardPill label="Exos" value={String(todaySession.exercises.length)} />
             <DashboardPill label="Durée" value={todaySession.duration} />
-            <DashboardPill label="Judo soir" value={judoTonight ? "Oui" : "Non"} />
+            {hasEveningSport ? (
+              <DashboardPill label="Sport soir" value={eveningSportTonight ? todayExternalSports.join(" + ") : "Non"} />
+            ) : null}
           </div>
 
           <div className="mt-5 grid grid-cols-2 gap-2">
@@ -126,14 +132,16 @@ export function Dashboard() {
       </section>
 
       {/* ── Suivi semaine ── */}
-      <WeeklyTracker currentProgram={currentProgram} sessions={weeklySessions} streak={streak} todaySession={todaySession} />
+      <WeeklyTracker currentProgram={currentProgram} sessions={weeklySessions} streak={streak} />
+
+      <AdaptiveCoachCard snapshot={adaptiveSnapshot} />
 
       {/* ── Métriques rapides ── */}
       <section className="grid grid-cols-2 gap-3">
         <MetricCard label="Séances semaine" value={String(weeklySessions.length)} tone="calm" />
         <MetricCard label="Cardio semaine" value={cardioDone} tone="info" />
         <MetricCard label="Calories semaine" value={weeklyCalories > 0 ? `~${weeklyCalories} kcal` : "—"} tone="warn" />
-        <MetricCard label="Dernier bench" value={benchPerformance} tone="warn" />
+        <MetricCard label={lastCompound.label} value={lastCompound.value} tone="warn" />
       </section>
 
       {/* ── À venir ── */}
@@ -190,6 +198,41 @@ function DashboardPill({ label, value }: { label: string; value: string }) {
   );
 }
 
+function AdaptiveCoachCard({ snapshot }: { snapshot: AdaptiveSnapshot }) {
+  return (
+    <section className="card-dark border border-sky/20 p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-xs font-black uppercase text-sky">Coach adaptatif</p>
+          <h2 className="mt-1 text-xl font-black text-white">Ce que l&apos;app prend en compte</h2>
+        </div>
+        <span className="rounded-md bg-sky/10 px-3 py-2 text-xs font-black text-sky">
+          Actif
+        </span>
+      </div>
+      <div className="mt-4 grid grid-cols-2 gap-2">
+        <MiniMetric label="Planning" value={snapshot.scheduleLabel} />
+        <MiniMetric label="Récupération" value={snapshot.recoveryLabel} />
+        <MiniMetric label="Charges" value={snapshot.loadBasisLabel} />
+        <MiniMetric label="Contraintes" value={snapshot.constraintsLabel} />
+      </div>
+      <div className="mt-3 rounded-md bg-white/5 px-3 py-2">
+        <p className="text-[10px] font-black uppercase text-white/40">Sport externe</p>
+        <p className="mt-1 text-sm font-black text-white">{snapshot.externalSportsLabel}</p>
+      </div>
+      {snapshot.notes.length > 0 ? (
+        <div className="mt-3 space-y-2">
+          {snapshot.notes.map((note) => (
+            <p className="rounded-md bg-sky/10 px-3 py-2 text-xs font-semibold leading-relaxed text-sky" key={note}>
+              {note}
+            </p>
+          ))}
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
 function MetricCard({ label, tone, value }: { label: string; value: string; tone: "calm" | "info" | "warn" }) {
   const toneClass = {
     calm: "bg-sea/10 text-sea border-sea/20",
@@ -230,24 +273,58 @@ function countCardioThisWeek(history: CompletedSession[]) {
   return count ? `${count} bloc${count > 1 ? "s" : ""}` : "0 bloc";
 }
 
-function getLastBenchPerformance(history: CompletedSession[]) {
-  for (const session of history) {
-    const bench = Object.values(session.progressions ?? {}).find((progression) =>
-      /bench|couche|couch/i.test(progression.exerciseName)
-    );
-
-    if (bench) {
-      const log = session.logs[bench.exerciseId];
-      return `${log?.usedLoad || "-"} - ${log?.completedReps || "-"}`;
+/**
+ * Pulls the most recent completed compound exercise from history,
+ * derived from the user's actual program (no hardcoded movement bias).
+ */
+function getLastCompoundPerformance(
+  history: CompletedSession[],
+  program: PlannedSession[]
+): { label: string; value: string } {
+  // Build set of compound exercise names by classification "force"/"hypertrophie" + multiple muscle groups
+  const compoundExerciseNames = new Set<string>();
+  for (const session of program) {
+    for (const exercise of session.exercises) {
+      const isCompoundShape =
+        (exercise.muscleGroups?.length ?? 0) >= 2 &&
+        (exercise.classification === "force" || exercise.classification === "hypertrophie");
+      if (isCompoundShape) {
+        compoundExerciseNames.add(exercise.name);
+      }
     }
   }
 
-  return "Non renseigné";
+  for (const session of history) {
+    for (const progression of Object.values(session.progressions ?? {})) {
+      if (!compoundExerciseNames.has(progression.exerciseName)) continue;
+      const log = session.logs[progression.exerciseId];
+      if (!log?.usedLoad && !log?.completedReps) continue;
+      const value = `${log.usedLoad || "-"} · ${log.completedReps || "-"}`;
+      // Keep the label compact: first 2 words of the exercise
+      const shortName = progression.exerciseName.split(" ").slice(0, 2).join(" ");
+      return { label: shortName, value };
+    }
+  }
+
+  return { label: "Charge récente", value: "Non renseigné" };
 }
 
 function getTodayWeekday(): Weekday {
   const weekdays: Weekday[] = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
   return weekdays[new Date().getDay()];
+}
+
+function getTodayExternalSports(settings: UserSettings): string[] {
+  const today = getTodayWeekday();
+  const names = settings.externalSports
+    .filter((sport) => sport.days.includes(today))
+    .map((sport) => sport.name);
+
+  if (names.length === 0 && settings.judoDays.includes(today)) {
+    return ["Sport"];
+  }
+
+  return names;
 }
 
 function getWeekStart(offsetWeeks: number): Date {
@@ -302,13 +379,11 @@ const WEEKDAYS: Array<{ key: Weekday; short: string }> = [
 function WeeklyTracker({
   currentProgram,
   sessions,
-  streak,
-  todaySession
+  streak
 }: {
   currentProgram: PlannedSession[];
   sessions: CompletedSession[];
   streak: number;
-  todaySession: PlannedSession;
 }) {
   const todayKey = getTodayWeekday();
   const completedSessionIds = new Set(sessions.map((s) => s.sessionId));

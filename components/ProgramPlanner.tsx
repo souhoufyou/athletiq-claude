@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useCoachStorage } from "@/lib/storage";
-import type { PlannedSession } from "@/types/training";
+import type { PlannedSession, UserSettings } from "@/types/training";
 
 const weekdayLabels: Record<PlannedSession["weekday"], string> = {
   monday: "Lundi",
@@ -32,6 +32,8 @@ export function ProgramPlanner() {
     startSession(session);
     router.push("/seance");
   };
+  const todayExternalSports = getExternalSportsForDay(todaySession, settings);
+  const selectedExternalSports = getExternalSportsForDay(selectedSession, settings);
 
   return (
     <div className="space-y-4">
@@ -42,7 +44,7 @@ export function ProgramPlanner() {
         <div className="mt-4 grid grid-cols-3 gap-2">
           <HeroTile label="Exercices" value={String(todaySession.exercises.length)} />
           <HeroTile label="Durée" value={todaySession.duration} />
-          <HeroTile label="Judo" value={isJudoDay(todaySession, settings.judoDays) ? "Soir" : "Non"} />
+          <HeroTile label="Sport" value={todayExternalSports.length ? todayExternalSports.join(" + ") : "Non"} />
         </div>
         <div className="mt-4 rounded-lg bg-white/10 p-3">
           <p className="text-xs font-black uppercase text-white/60">Premier exercice</p>
@@ -82,32 +84,32 @@ export function ProgramPlanner() {
             key={session.id}
             onSelect={() => setSelectedId(session.id)}
             session={session}
-            showJudo={isJudoDay(session, settings.judoDays)}
+            externalSports={getExternalSportsForDay(session, settings)}
           />
         ))}
       </section>
 
       <SessionDetailCard
+        externalSports={selectedExternalSports}
         onStart={() => startSelectedSession(selectedSession)}
         session={selectedSession}
-        showJudo={isJudoDay(selectedSession, settings.judoDays)}
       />
     </div>
   );
 }
 
 function ProgramDayCard({
+  externalSports,
   isSelected,
   isToday,
   onSelect,
-  session,
-  showJudo
+  session
 }: {
+  externalSports: string[];
   isSelected: boolean;
   isToday: boolean;
   onSelect: () => void;
   session: PlannedSession;
-  showJudo: boolean;
 }) {
   const main = session.exercises[0];
 
@@ -120,7 +122,7 @@ function ProgramDayCard({
             <Badge tone={session.intensity === "Soutenue" ? "force" : session.intensity === "Légère" ? "calm" : "info"}>
               {session.intensity}
             </Badge>
-            {showJudo ? <Badge tone="warn">Judo ce soir</Badge> : null}
+            {externalSports.map((sport) => <Badge key={sport} tone="warn">{sport}</Badge>)}
             {isCardioSession(session) ? <Badge tone="info">Cardio</Badge> : null}
             {session.weekday === "sunday" ? <Badge tone="calm">Repos actif</Badge> : null}
           </div>
@@ -153,13 +155,13 @@ function ProgramDayCard({
 }
 
 function SessionDetailCard({
+  externalSports,
   onStart,
-  session,
-  showJudo
+  session
 }: {
+  externalSports: string[];
   onStart: () => void;
   session: PlannedSession;
-  showJudo: boolean;
 }) {
   return (
     <section className="card-dark p-4">
@@ -177,7 +179,7 @@ function SessionDetailCard({
         <Badge tone={session.intensity === "Soutenue" ? "force" : session.intensity === "Légère" ? "calm" : "info"}>
           {session.intensity}
         </Badge>
-        {showJudo ? <Badge tone="warn">Judo ce soir</Badge> : null}
+        {externalSports.map((sport) => <Badge key={sport} tone="warn">{sport}</Badge>)}
       </div>
 
       {session.notes?.length ? (
@@ -250,8 +252,16 @@ function Badge({ children, tone }: { children: string; tone: "calm" | "force" | 
   return <span className={`rounded-md px-2 py-1 text-xs font-black ${toneClass}`}>{children}</span>;
 }
 
-function isJudoDay(session: PlannedSession, judoDays: PlannedSession["weekday"][]) {
-  return judoDays.includes(session.weekday);
+function getExternalSportsForDay(session: PlannedSession, settings: UserSettings): string[] {
+  const names = settings.externalSports
+    .filter((sport) => sport.days.includes(session.weekday))
+    .map((sport) => sport.name);
+
+  if (names.length === 0 && settings.judoDays.includes(session.weekday)) {
+    return ["Sport externe"];
+  }
+
+  return names;
 }
 
 function isCardioSession(session: PlannedSession) {

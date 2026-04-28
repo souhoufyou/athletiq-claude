@@ -2,10 +2,24 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { BrandLogo } from "@/components/BrandLogo";
 import { useCoachStorage } from "@/lib/storage";
-import type { CautionLevel, LoadUnit, UserSettings, Weekday } from "@/types/training";
+import type {
+  CautionLevel,
+  Equipment,
+  ExperienceLevel,
+  ExternalSportIntensity,
+  LoadUnit,
+  PrimaryGoal,
+  SessionDurationPreference,
+  StrengthReference,
+  TrainingConstraint,
+  UserSex,
+  UserSettings,
+  Weekday
+} from "@/types/training";
 
-const TOTAL_STEPS = 8;
+const TOTAL_STEPS = 10;
 
 const weekdayOptions: Array<{ value: Weekday; label: string }> = [
   { value: "monday", label: "Lundi" },
@@ -17,16 +31,49 @@ const weekdayOptions: Array<{ value: Weekday; label: string }> = [
   { value: "sunday", label: "Dimanche" }
 ];
 
-const goalOptions = [
-  { value: "Recomposition physique : perdre du gras, garder et prendre du muscle.", label: "Recomposition", desc: "Perdre du gras + préserver le muscle" },
-  { value: "Prise de masse : gagner du muscle en priorité.", label: "Prise de masse", desc: "Prioriser le gain musculaire" },
-  { value: "Perte de gras : déficit contrôlé.", label: "Perte de gras", desc: "Brûler les graisses en douceur" },
-  { value: "Performance : force et endurance.", label: "Performance", desc: "Devenir plus fort et endurant" },
-  { value: "Santé générale : bouger mieux, récupérer.", label: "Santé", desc: "Bien-être et récupération" }
+const goalOptions: Array<{ value: PrimaryGoal; mainGoalText: string; label: string; desc: string }> = [
+  { value: "recomposition", mainGoalText: "Recomposition physique : perdre du gras, garder et prendre du muscle.", label: "Recomposition", desc: "Perdre du gras + préserver le muscle" },
+  { value: "prise-masse", mainGoalText: "Prise de masse : gagner du muscle en priorité.", label: "Prise de masse", desc: "Prioriser le gain musculaire" },
+  { value: "perte-gras", mainGoalText: "Perte de gras : déficit contrôlé.", label: "Perte de gras", desc: "Brûler les graisses en douceur" },
+  { value: "performance", mainGoalText: "Performance : force et endurance.", label: "Performance", desc: "Devenir plus fort et endurant" },
+  { value: "sante", mainGoalText: "Santé générale : bouger mieux, récupérer.", label: "Santé", desc: "Bien-être et récupération" }
 ];
 
-const cardioOptions = ["Faible", "Modéré", "Bon", "Excellent"];
-const sleepOptions = ["Régulier", "Irrégulier", "Mauvais"];
+const equipmentOptions: Array<{ value: Equipment; label: string; desc: string }> = [
+  { value: "salle-complete", label: "Salle complète", desc: "Machines, barres, haltères, poulies" },
+  { value: "halteres-maison", label: "Maison équipée", desc: "Haltères, élastiques, banc" },
+  { value: "poids-corps", label: "Poids du corps", desc: "Sans matériel ou très peu" }
+];
+
+const experienceOptions: Array<{ value: ExperienceLevel; label: string; desc: string }> = [
+  { value: "debutant", label: "Débutant", desc: "Moins d'1 an de muscu régulière" },
+  { value: "intermediaire", label: "Intermédiaire", desc: "1 à 3 ans, technique solide" },
+  { value: "avance", label: "Avancé", desc: "3+ ans, charges et volume importants" }
+];
+
+const frequencyOptions: number[] = [2, 3, 4, 5, 6];
+
+const sexOptions: Array<{ value: UserSex; label: string; desc: string }> = [
+  { value: "female", label: "Femme", desc: "Repere utile pour adapter les charges de depart" },
+  { value: "male", label: "Homme", desc: "Repere utile pour adapter les charges de depart" },
+  { value: "other", label: "Autre", desc: "Profil personnalise sans categorie stricte" },
+  { value: "prefer-not-to-say", label: "Ne pas dire", desc: "On utilisera surtout tes retours terrain" }
+];
+
+const durationOptions: Array<{ value: SessionDurationPreference; label: string; desc: string }> = [
+  { value: "short", label: "35-45 min", desc: "Seances courtes, priorite aux essentiels" },
+  { value: "standard", label: "50-65 min", desc: "Equilibre volume / recuperation" },
+  { value: "long", label: "70-90 min", desc: "Plus de volume si tu recuperes bien" }
+];
+
+const sportIntensityOptions: Array<{ value: ExternalSportIntensity; label: string; desc: string }> = [
+  { value: "low", label: "Leger", desc: "Marche, mobilite, activite douce" },
+  { value: "moderate", label: "Modere", desc: "Cardio, sport technique, intensite moyenne" },
+  { value: "high", label: "Intense", desc: "Judo, foot, combat, fractionne ou competition" }
+];
+
+const cardioOptions = ["Faible", "Modere", "Bon", "Excellent"];
+const sleepOptions = ["Regulier", "Irregulier", "Mauvais"];
 const cautionOptions: Array<{ value: CautionLevel; label: string; desc: string }> = [
   { value: "prudent", label: "Prudent", desc: "Progressions lentes, priorité à la sécurité" },
   { value: "normal", label: "Normal", desc: "Équilibre progression / récupération" },
@@ -35,18 +82,32 @@ const cautionOptions: Array<{ value: CautionLevel; label: string; desc: string }
 
 type OnboardingData = {
   athleteName: string;
+  sex: UserSex;
   age: number;
   heightCm: number;
   currentWeightKg: number;
   targetWeightKg: number;
-  mainGoal: string;
+  primaryGoal: PrimaryGoal;
+  experienceLevel: ExperienceLevel;
+  equipment: Equipment;
+  weeklyFrequency: number;
+  availableDays: Weekday[];
+  sessionDurationPreference: SessionDurationPreference;
   hasEveningSport: boolean;
+  externalSportName: string;
+  externalSportIntensity: ExternalSportIntensity;
   judoDays: Weekday[];
   benchOneRepMaxKg: number;
+  legReferenceKg: number;
+  pullReferenceKg: number;
+  hingeReferenceKg: number;
   loadUnit: LoadUnit;
   cardioLevel: string;
   sleepQuality: string;
   medicalNotes: string;
+  watchPointsText: string;
+  preferencesText: string;
+  avoidText: string;
   gym: string;
   cautionLevel: CautionLevel;
   aiEnabled: boolean;
@@ -54,18 +115,32 @@ type OnboardingData = {
 
 const initialData: OnboardingData = {
   athleteName: "",
+  sex: "prefer-not-to-say",
   age: 30,
   heightCm: 175,
   currentWeightKg: 80,
   targetWeightKg: 75,
-  mainGoal: goalOptions[0].value,
+  primaryGoal: "recomposition",
+  experienceLevel: "intermediaire",
+  equipment: "salle-complete",
+  weeklyFrequency: 4,
+  availableDays: ["monday", "tuesday", "wednesday", "thursday", "friday"],
+  sessionDurationPreference: "standard",
   hasEveningSport: false,
+  externalSportName: "",
+  externalSportIntensity: "high",
   judoDays: [],
   benchOneRepMaxKg: 0,
+  legReferenceKg: 0,
+  pullReferenceKg: 0,
+  hingeReferenceKg: 0,
   loadUnit: "kg",
-  cardioLevel: "Modéré",
-  sleepQuality: "Régulier",
+  cardioLevel: "Modere",
+  sleepQuality: "Regulier",
   medicalNotes: "",
+  watchPointsText: "",
+  preferencesText: "",
+  avoidText: "",
   gym: "",
   cautionLevel: "normal",
   aiEnabled: false
@@ -82,6 +157,8 @@ export function OnboardingFlow() {
   const canAdvance = () => {
     if (step === 1) return data.athleteName.trim().length > 0 && data.age > 0 && data.heightCm > 0;
     if (step === 2) return data.currentWeightKg > 0 && data.targetWeightKg > 0;
+    if (step === 4) return data.availableDays.length > 0;
+    if (step === 6) return !data.hasEveningSport || data.judoDays.length > 0;
     return true;
   };
 
@@ -94,20 +171,46 @@ export function OnboardingFlow() {
   };
 
   const finish = () => {
+    const goalText = goalOptions.find((g) => g.value === data.primaryGoal)?.mainGoalText
+      ?? "Programme personnalisé";
+    const medicalNotes = data.medicalNotes.trim();
+    const watchPoints = parseTextList(data.watchPointsText);
+    const preferences = parseTextList(data.preferencesText);
+    const avoid = parseTextList(data.avoidText);
+    const externalSports = buildExternalSports(data);
+    const strengthReferences = buildStrengthReferences(data);
+    const constraints = buildConstraints(medicalNotes, watchPoints, avoid);
     const nextSettings: UserSettings = {
       ...settings,
       athleteName: data.athleteName,
+      sex: data.sex,
       age: data.age,
       heightCm: data.heightCm,
       currentWeightKg: data.currentWeightKg,
       targetWeightKg: data.targetWeightKg,
-      mainGoal: data.mainGoal,
+      mainGoal: goalText,
+      primaryGoal: data.primaryGoal,
+      experienceLevel: data.experienceLevel,
+      equipment: data.equipment,
+      weeklyFrequency: data.weeklyFrequency,
+      availableDays: data.availableDays,
+      sessionDurationPreference: data.sessionDurationPreference,
       judoDays: data.judoDays,
       benchOneRepMaxKg: data.benchOneRepMaxKg || 0,
       loadUnit: data.loadUnit,
       gym: data.gym,
       cautionLevel: data.cautionLevel,
       aiEnabled: data.aiEnabled,
+      cardioLevel: data.cardioLevel,
+      sleepQuality: data.sleepQuality,
+      recoveryProfile: mapSleepToRecovery(data.sleepQuality),
+      medicalNotes,
+      watchPoints,
+      preferences,
+      avoid,
+      externalSports,
+      constraints,
+      strengthReferences,
       darkMode: false
     };
     completeOnboarding(nextSettings);
@@ -120,9 +223,7 @@ export function OnboardingFlow() {
     <div className="mx-auto min-h-screen w-full max-w-xl px-4 pt-8 pb-10 sm:px-6">
       {/* Header */}
       <div className="mb-6 flex items-center gap-3">
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#ff7a18] to-[#ff4d00] text-sm font-black text-white shadow-[0_4px_14px_rgba(255,90,0,0.45)]">
-          A
-        </span>
+        <BrandLogo className="size-10 shrink-0 rounded-xl shadow-[0_4px_14px_rgba(255,90,0,0.35)]" priority />
         <div>
           <p className="text-[10px] font-black uppercase tracking-widest text-white/35">AthletIQ</p>
           <p className="text-[13px] font-black text-white/70">Configuration initiale</p>
@@ -153,6 +254,26 @@ export function OnboardingFlow() {
             <div className="grid grid-cols-2 gap-3">
               <NumberField label="Âge" max={80} min={14} onChange={(v) => patch({ age: v })} value={data.age} />
               <NumberField label="Taille (cm)" max={230} min={140} onChange={(v) => patch({ heightCm: v })} value={data.heightCm} />
+            </div>
+            <div>
+              <p className="mb-2 text-sm font-bold text-white/60">Profil biologique <span className="text-white/35">(optionnel)</span></p>
+              <div className="grid grid-cols-2 gap-2">
+                {sexOptions.map((opt) => (
+                  <button
+                    className={`rounded-md border p-3 text-left transition ${
+                      data.sex === opt.value ? "border-sky/50 bg-sky/10" : "border-white/10 bg-white/5"
+                    }`}
+                    key={opt.value}
+                    onClick={() => patch({ sex: opt.value })}
+                    type="button"
+                  >
+                    <p className={`text-sm font-black ${data.sex === opt.value ? "text-sky" : "text-white"}`}>
+                      {opt.label}
+                    </p>
+                    <p className="mt-0.5 text-[11px] font-semibold leading-snug text-white/45">{opt.desc}</p>
+                  </button>
+                ))}
+              </div>
             </div>
           </StepWrapper>
         )}
@@ -186,15 +307,15 @@ export function OnboardingFlow() {
               {goalOptions.map((goal) => (
                 <button
                   className={`w-full rounded-xl border p-4 text-left transition ${
-                    data.mainGoal === goal.value
+                    data.primaryGoal === goal.value
                       ? "border-sky/50 bg-sky/10"
                       : "border-white/10 bg-white/5"
                   }`}
                   key={goal.value}
-                  onClick={() => patch({ mainGoal: goal.value })}
+                  onClick={() => patch({ primaryGoal: goal.value })}
                   type="button"
                 >
-                  <p className={`font-black ${data.mainGoal === goal.value ? "text-sky" : "text-white"}`}>
+                  <p className={`font-black ${data.primaryGoal === goal.value ? "text-sky" : "text-white"}`}>
                     {goal.label}
                   </p>
                   <p className="mt-0.5 text-sm font-semibold text-white/50">{goal.desc}</p>
@@ -205,60 +326,239 @@ export function OnboardingFlow() {
         )}
 
         {step === 4 && (
-          <StepWrapper subtitle="Pour adapter la charge les jours chargés." title="Planning hebdomadaire">
-            <div className="space-y-3">
-              <ToggleCard
-                checked={data.hasEveningSport}
-                desc="Judo, foot, arts martiaux…"
-                label="Tu pratiques un sport le soir ?"
-                onChange={(v) => patch({ hasEveningSport: v, judoDays: v ? data.judoDays : [] })}
-              />
-              {data.hasEveningSport && (
-                <div>
-                  <p className="mb-2 text-sm font-bold text-white/60">Quels jours ?</p>
-                  <div className="grid grid-cols-2 gap-2">
-                    {weekdayOptions.map((day) => {
-                      const checked = data.judoDays.includes(day.value);
-                      return (
-                        <button
-                          className={`flex min-h-11 items-center gap-2 rounded-md border px-3 font-bold transition ${
-                            checked ? "border-sky/40 bg-sky/10 text-sky" : "border-white/8 bg-white/5 text-white/60"
-                          }`}
-                          key={day.value}
-                          onClick={() => {
-                            const next = checked
-                              ? data.judoDays.filter((d) => d !== day.value)
-                              : [...data.judoDays, day.value];
-                            patch({ judoDays: next });
-                          }}
-                          type="button"
-                        >
-                          {checked ? "✓" : "○"} {day.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
+          <StepWrapper subtitle="On place les seances la ou elles ont une chance de tenir." title="Disponibilites">
+            <div>
+              <p className="mb-2 text-sm font-bold text-white/60">Combien de seances par semaine ?</p>
+              <div className="grid grid-cols-5 gap-2">
+                {frequencyOptions.map((freq) => (
+                  <button
+                    className={`h-12 rounded-md border font-black transition ${
+                      data.weeklyFrequency === freq
+                        ? "border-sky/50 bg-sky/10 text-sky"
+                        : "border-white/10 bg-white/5 text-white/60"
+                    }`}
+                    key={freq}
+                    onClick={() => patch({ weeklyFrequency: freq })}
+                    type="button"
+                  >
+                    {freq}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <p className="mb-2 text-sm font-bold text-white/60">Jours possibles pour la muscu</p>
+              <div className="grid grid-cols-2 gap-2">
+                {weekdayOptions.map((day) => {
+                  const checked = data.availableDays.includes(day.value);
+                  return (
+                    <button
+                      className={`flex min-h-11 items-center gap-2 rounded-md border px-3 font-bold transition ${
+                        checked ? "border-sky/40 bg-sky/10 text-sky" : "border-white/8 bg-white/5 text-white/60"
+                      }`}
+                      key={day.value}
+                      onClick={() => {
+                        const next = checked
+                          ? data.availableDays.filter((d) => d !== day.value)
+                          : [...data.availableDays, day.value];
+                        patch({ availableDays: next });
+                      }}
+                      type="button"
+                    >
+                      {checked ? "Oui" : "Non"} {day.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="mt-2 text-xs font-semibold text-white/40">
+                {data.availableDays.length} jour{data.availableDays.length > 1 ? "s" : ""} disponible{data.availableDays.length > 1 ? "s" : ""}.
+              </p>
+            </div>
+            <div>
+              <p className="mb-2 text-sm font-bold text-white/60">Duree preferee</p>
+              <div className="space-y-2">
+                {durationOptions.map((opt) => (
+                  <button
+                    className={`w-full rounded-xl border p-3 text-left transition ${
+                      data.sessionDurationPreference === opt.value
+                        ? "border-sky/50 bg-sky/10"
+                        : "border-white/10 bg-white/5"
+                    }`}
+                    key={opt.value}
+                    onClick={() => patch({ sessionDurationPreference: opt.value })}
+                    type="button"
+                  >
+                    <p className={`font-black ${data.sessionDurationPreference === opt.value ? "text-sky" : "text-white"}`}>
+                      {opt.label}
+                    </p>
+                    <p className="mt-0.5 text-xs font-semibold text-white/50">{opt.desc}</p>
+                  </button>
+                ))}
+              </div>
             </div>
           </StepWrapper>
         )}
 
         {step === 5 && (
-          <StepWrapper
-            subtitle="Laisse à 0 si tu ne sais pas — ça s'ajustera avec tes séances."
-            title="Tes repères de force"
-          >
-            <NumberField
-              label="Développé couché 1RM estimé (kg)"
-              max={300}
-              min={0}
-              onChange={(v) => patch({ benchOneRepMaxKg: v })}
-              step={2.5}
-              value={data.benchOneRepMaxKg}
-            />
+          <StepWrapper subtitle="On adapte les exercices au materiel et a ton experience." title="Materiel & niveau">
             <div>
-              <p className="mb-2 text-sm font-bold text-white/60">Unité de charge</p>
+              <p className="mb-2 text-sm font-bold text-white/60">Equipement disponible</p>
+              <div className="space-y-2">
+                {equipmentOptions.map((opt) => (
+                  <button
+                    className={`w-full rounded-xl border p-3 text-left transition ${
+                      data.equipment === opt.value
+                        ? "border-sky/50 bg-sky/10"
+                        : "border-white/10 bg-white/5"
+                    }`}
+                    key={opt.value}
+                    onClick={() => patch({ equipment: opt.value })}
+                    type="button"
+                  >
+                    <p className={`font-black ${data.equipment === opt.value ? "text-sky" : "text-white"}`}>
+                      {opt.label}
+                    </p>
+                    <p className="mt-0.5 text-xs font-semibold text-white/50">{opt.desc}</p>
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <p className="mb-2 text-sm font-bold text-white/60">Niveau d&apos;experience</p>
+              <div className="space-y-2">
+                {experienceOptions.map((opt) => (
+                  <button
+                    className={`w-full rounded-xl border p-3 text-left transition ${
+                      data.experienceLevel === opt.value
+                        ? "border-sky/50 bg-sky/10"
+                        : "border-white/10 bg-white/5"
+                    }`}
+                    key={opt.value}
+                    onClick={() => patch({ experienceLevel: opt.value })}
+                    type="button"
+                  >
+                    <p className={`font-black ${data.experienceLevel === opt.value ? "text-sky" : "text-white"}`}>
+                      {opt.label}
+                    </p>
+                    <p className="mt-0.5 text-xs font-semibold text-white/50">{opt.desc}</p>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </StepWrapper>
+        )}
+
+        {step === 6 && (
+          <StepWrapper subtitle="Un sport externe change la fatigue, donc il doit compter." title="Sport externe">
+            <div className="space-y-3">
+              <ToggleCard
+                checked={data.hasEveningSport}
+                desc="Judo, foot, course, sport de combat, cours collectifs..."
+                label="Tu pratiques un autre sport ?"
+                onChange={(v) => patch({ hasEveningSport: v, judoDays: v ? data.judoDays : [] })}
+              />
+              {data.hasEveningSport && (
+                <>
+                  <TextField
+                    label="Nom du sport"
+                    onChange={(v) => patch({ externalSportName: v })}
+                    placeholder="ex. Judo, football, course..."
+                    value={data.externalSportName}
+                  />
+                  <div>
+                    <p className="mb-2 text-sm font-bold text-white/60">Intensite moyenne</p>
+                    <div className="space-y-2">
+                      {sportIntensityOptions.map((opt) => (
+                        <button
+                          className={`w-full rounded-xl border p-3 text-left transition ${
+                            data.externalSportIntensity === opt.value
+                              ? "border-sky/50 bg-sky/10"
+                              : "border-white/10 bg-white/5"
+                          }`}
+                          key={opt.value}
+                          onClick={() => patch({ externalSportIntensity: opt.value })}
+                          type="button"
+                        >
+                          <p className={`font-black ${data.externalSportIntensity === opt.value ? "text-sky" : "text-white"}`}>
+                            {opt.label}
+                          </p>
+                          <p className="mt-0.5 text-xs font-semibold text-white/50">{opt.desc}</p>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div>
+                    <p className="mb-2 text-sm font-bold text-white/60">Quels jours ?</p>
+                    <div className="grid grid-cols-2 gap-2">
+                      {weekdayOptions.map((day) => {
+                        const checked = data.judoDays.includes(day.value);
+                        return (
+                          <button
+                            className={`flex min-h-11 items-center gap-2 rounded-md border px-3 font-bold transition ${
+                              checked ? "border-sky/40 bg-sky/10 text-sky" : "border-white/8 bg-white/5 text-white/60"
+                            }`}
+                            key={day.value}
+                            onClick={() => {
+                              const next = checked
+                                ? data.judoDays.filter((d) => d !== day.value)
+                                : [...data.judoDays, day.value];
+                              patch({ judoDays: next });
+                            }}
+                            type="button"
+                          >
+                            {checked ? "Oui" : "Non"} {day.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+          </StepWrapper>
+        )}
+
+        {step === 7 && (
+          <StepWrapper
+            subtitle="Laisse a 0 si tu ne sais pas. L'app apprendra avec tes seances."
+            title="Reperes de force"
+          >
+            <div className="grid grid-cols-2 gap-3">
+              <NumberField
+                label="Developpe couche"
+                max={350}
+                min={0}
+                onChange={(v) => patch({ benchOneRepMaxKg: v })}
+                step={2.5}
+                value={data.benchOneRepMaxKg}
+              />
+              <NumberField
+                label="Squat / presse"
+                max={600}
+                min={0}
+                onChange={(v) => patch({ legReferenceKg: v })}
+                step={2.5}
+                value={data.legReferenceKg}
+              />
+              <NumberField
+                label="Tirage / rowing"
+                max={350}
+                min={0}
+                onChange={(v) => patch({ pullReferenceKg: v })}
+                step={2.5}
+                value={data.pullReferenceKg}
+              />
+              <NumberField
+                label="Hip thrust / hinge"
+                max={600}
+                min={0}
+                onChange={(v) => patch({ hingeReferenceKg: v })}
+                step={2.5}
+                value={data.hingeReferenceKg}
+              />
+            </div>
+            <div>
+              <p className="mb-2 text-sm font-bold text-white/60">Unite de charge</p>
               <div className="grid grid-cols-2 gap-2">
                 {(["kg", "lb"] as LoadUnit[]).map((unit) => (
                   <button
@@ -279,8 +579,8 @@ export function OnboardingFlow() {
           </StepWrapper>
         )}
 
-        {step === 6 && (
-          <StepWrapper subtitle="Pour adapter l'intensité cardio et la récupération." title="Ta condition actuelle">
+        {step === 8 && (
+          <StepWrapper subtitle="C'est ce qui permet d'ajuster sans casser la recuperation." title="Recuperation">
             <div>
               <p className="mb-2 text-sm font-bold text-white/60">Niveau cardio</p>
               <div className="grid grid-cols-2 gap-2">
@@ -301,7 +601,7 @@ export function OnboardingFlow() {
               </div>
             </div>
             <div>
-              <p className="mb-2 text-sm font-bold text-white/60">Qualité du sommeil</p>
+              <p className="mb-2 text-sm font-bold text-white/60">Qualite du sommeil</p>
               <div className="grid grid-cols-3 gap-2">
                 {sleepOptions.map((opt) => (
                   <button
@@ -319,27 +619,40 @@ export function OnboardingFlow() {
                 ))}
               </div>
             </div>
-            <div>
-              <label className="block">
-                <span className="text-sm font-bold text-white/60">Blessures ou points de vigilance <span className="text-white/35">(optionnel)</span></span>
-                <textarea
-                  className="mt-1 min-h-20 w-full resize-none rounded-md border border-white/10 bg-white/5 px-3 py-2 text-sm font-semibold text-white outline-none focus:border-sky focus:ring-2 focus:ring-sky/20"
-                  onChange={(e) => patch({ medicalNotes: e.target.value })}
-                  placeholder="ex. poignet droit tendinite, genou gauche fragile…"
-                  value={data.medicalNotes}
-                />
-              </label>
-            </div>
+            <TextAreaField
+              label="Blessures ou infos medicales"
+              onChange={(v) => patch({ medicalNotes: v })}
+              placeholder="ex. tendinite poignet droit, genou gauche fragile..."
+              value={data.medicalNotes}
+            />
+            <TextAreaField
+              label="Points de vigilance"
+              onChange={(v) => patch({ watchPointsText: v })}
+              placeholder="ex. eviter les dips lourds, attention lombaires..."
+              value={data.watchPointsText}
+            />
           </StepWrapper>
         )}
 
-        {step === 7 && (
-          <StepWrapper subtitle="Pour personnaliser tes séances et les alertes de progression." title="Ta salle & prudence">
+        {step === 9 && (
+          <StepWrapper subtitle="On tient compte de ce que tu aimes et de ce qui ne te convient pas." title="Preferences">
             <TextField
               label={`Nom de ta salle ${String.fromCharCode(40)}optionnel${String.fromCharCode(41)}`}
               onChange={(v) => patch({ gym: v })}
-              placeholder="ex. One Air, Basic Fit…"
+              placeholder="ex. One Air, Basic Fit..."
               value={data.gym}
+            />
+            <TextAreaField
+              label="Exercices ou styles que tu preferes"
+              onChange={(v) => patch({ preferencesText: v })}
+              placeholder="ex. machines, haltères, full body, supersets..."
+              value={data.preferencesText}
+            />
+            <TextAreaField
+              label="Exercices a eviter"
+              onChange={(v) => patch({ avoidText: v })}
+              placeholder="ex. dips, squat barre, course..."
+              value={data.avoidText}
             />
             <div>
               <p className="mb-2 text-sm font-bold text-white/60">Niveau de prudence</p>
@@ -366,21 +679,26 @@ export function OnboardingFlow() {
           </StepWrapper>
         )}
 
-        {step === 8 && (
-          <StepWrapper subtitle="Tu pourras tout modifier dans les paramètres." title="Presque prêt !">
-            <div className="rounded-xl border border-white/10 bg-white/5 p-4 space-y-2">
+        {step === 10 && (
+          <StepWrapper subtitle="Tu pourras tout modifier dans les parametres." title="Presque pret !">
+            <div className="space-y-2 rounded-xl border border-white/10 bg-white/5 p-4">
               <SummaryRow label="Nom" value={data.athleteName} />
-              <SummaryRow label="Âge / Taille" value={`${data.age} ans · ${data.heightCm} cm`} />
-              <SummaryRow label="Poids" value={`${data.currentWeightKg} kg → ${data.targetWeightKg} kg`} />
-              <SummaryRow label="Objectif" value={goalOptions.find((g) => g.value === data.mainGoal)?.label ?? "-"} />
-              <SummaryRow label="Judo" value={data.judoDays.length > 0 ? `${data.judoDays.length}x/semaine` : "Non"} />
-              <SummaryRow label="Bench 1RM" value={data.benchOneRepMaxKg > 0 ? `${data.benchOneRepMaxKg} kg` : "Non renseigné"} />
+              <SummaryRow label="Profil" value={`${sexOptions.find((s) => s.value === data.sex)?.label ?? "-"} · ${data.age} ans · ${data.heightCm} cm`} />
+              <SummaryRow label="Poids" value={`${data.currentWeightKg} kg -> ${data.targetWeightKg} kg`} />
+              <SummaryRow label="Objectif" value={goalOptions.find((g) => g.value === data.primaryGoal)?.label ?? "-"} />
+              <SummaryRow label="Frequence" value={`${data.weeklyFrequency} seances/semaine`} />
+              <SummaryRow label="Jours muscu" value={`${data.availableDays.length} jour${data.availableDays.length > 1 ? "s" : ""} possible${data.availableDays.length > 1 ? "s" : ""}`} />
+              <SummaryRow label="Duree" value={durationOptions.find((d) => d.value === data.sessionDurationPreference)?.label ?? "-"} />
+              <SummaryRow label="Equipement" value={equipmentOptions.find((e) => e.value === data.equipment)?.label ?? "-"} />
+              <SummaryRow label="Niveau" value={experienceOptions.find((e) => e.value === data.experienceLevel)?.label ?? "-"} />
+              <SummaryRow label="Sport externe" value={data.judoDays.length > 0 ? `${data.externalSportName.trim() || "Sport"} · ${data.judoDays.length} jour${data.judoDays.length > 1 ? "s" : ""}/sem.` : "Non"} />
+              <SummaryRow label="Contraintes" value={`${parseTextList(data.watchPointsText).length + parseTextList(data.avoidText).length + (data.medicalNotes.trim() ? 1 : 0)}`} />
               <SummaryRow label="Prudence" value={data.cautionLevel} />
             </div>
 
             <ToggleCard
               checked={data.aiEnabled}
-              desc="Analyse tes séances et génère des conseils personnalisés."
+              desc="Analyse tes seances et genere des conseils personnalises."
               label="Activer l'analyse IA"
               onChange={(v) => patch({ aiEnabled: v })}
             />
@@ -430,6 +748,118 @@ export function OnboardingFlow() {
   );
 }
 
+function mapSleepToRecovery(sleepQuality: string): UserSettings["recoveryProfile"] {
+  if (/mauvais/i.test(sleepQuality)) return "poor";
+  if (/irr/i.test(sleepQuality)) return "irregular";
+  if (/excellent|bon/i.test(sleepQuality)) return "good";
+  return "regular";
+}
+
+function parseTextList(value: string): string[] {
+  const parts = value
+    .split(/[\n,;]+/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+
+  return Array.from(new Set(parts));
+}
+
+function buildExternalSports(data: OnboardingData): UserSettings["externalSports"] {
+  if (!data.hasEveningSport || data.judoDays.length === 0) {
+    return [];
+  }
+
+  const name = data.externalSportName.trim() || "Sport externe";
+
+  return [
+    {
+      id: slugify(name) || "sport-externe",
+      name,
+      days: data.judoDays,
+      intensity: data.externalSportIntensity,
+      notes: "Activite externe a prendre en compte dans la fatigue et la recuperation."
+    }
+  ];
+}
+
+function buildStrengthReferences(data: OnboardingData): StrengthReference[] {
+  const references: Array<{ lift: string; value: number }> = [
+    { lift: "Developpe couche", value: data.benchOneRepMaxKg },
+    { lift: "Squat ou presse", value: data.legReferenceKg },
+    { lift: "Tirage ou rowing", value: data.pullReferenceKg },
+    { lift: "Hip thrust ou souleve roumain", value: data.hingeReferenceKg }
+  ];
+
+  return references
+    .filter((item) => item.value > 0)
+    .map((item) => ({
+      lift: item.lift,
+      value: `${item.value} ${data.loadUnit} x 1`,
+      estimatedOneRepMaxKg: data.loadUnit === "kg" ? item.value : Math.round(item.value * 0.453592 * 10) / 10,
+      confidence: "declared" as const
+    }));
+}
+
+function buildConstraints(medicalNotes: string, watchPoints: string[], avoid: string[]): TrainingConstraint[] {
+  const constraints: TrainingConstraint[] = [];
+
+  if (medicalNotes) {
+    constraints.push({
+      id: "onboarding-medical-notes",
+      area: inferConstraintArea(medicalNotes),
+      label: medicalNotes,
+      severity: "info"
+    });
+  }
+
+  watchPoints.forEach((point, index) => {
+    constraints.push({
+      id: `onboarding-watch-${index}`,
+      area: inferConstraintArea(point),
+      label: point,
+      severity: "caution"
+    });
+  });
+
+  avoid.forEach((item, index) => {
+    constraints.push({
+      id: `onboarding-avoid-${index}`,
+      area: inferConstraintArea(item),
+      label: `Eviter: ${item}`,
+      severity: "avoid"
+    });
+  });
+
+  return constraints;
+}
+
+function inferConstraintArea(value: string): TrainingConstraint["area"] {
+  const normalized = normalizeForMatch(value);
+  if (normalized.includes("poignet") || normalized.includes("wrist")) return "wrist";
+  if (normalized.includes("epaule") || normalized.includes("shoulder")) return "shoulder";
+  if (normalized.includes("coude") || normalized.includes("elbow")) return "elbow";
+  if (normalized.includes("dos") || normalized.includes("lombaire") || normalized.includes("back")) return "back";
+  if (normalized.includes("genou") || normalized.includes("knee")) return "knee";
+  if (normalized.includes("hanche") || normalized.includes("hip")) return "hip";
+  if (normalized.includes("cheville") || normalized.includes("ankle")) return "ankle";
+  if (normalized.includes("nuque") || normalized.includes("cou") || normalized.includes("neck")) return "neck";
+  if (normalized.includes("souffle") || normalized.includes("cardio")) return "cardio";
+  return "other";
+}
+
+function normalizeForMatch(value: string): string {
+  return value
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+}
+
+function slugify(value: string): string {
+  return normalizeForMatch(value)
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
 function StepWrapper({ children, subtitle, title }: { children: React.ReactNode; subtitle?: string; title: string }) {
   return (
     <div className="space-y-4">
@@ -461,6 +891,30 @@ function TextField({
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         type="text"
+        value={value}
+      />
+    </label>
+  );
+}
+
+function TextAreaField({
+  label,
+  onChange,
+  placeholder,
+  value
+}: {
+  label: string;
+  onChange: (v: string) => void;
+  placeholder?: string;
+  value: string;
+}) {
+  return (
+    <label className="block">
+      <span className="text-sm font-bold text-white/60">{label} <span className="text-white/35">(optionnel)</span></span>
+      <textarea
+        className="mt-1 min-h-20 w-full resize-none rounded-md border border-white/10 bg-white/5 px-3 py-2 text-sm font-semibold text-white outline-none focus:border-sky focus:ring-2 focus:ring-sky/20"
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
         value={value}
       />
     </label>
@@ -529,9 +983,9 @@ function ToggleCard({
 
 function SummaryRow({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex items-center justify-between gap-3 py-1.5 border-b border-white/8 last:border-b-0">
+    <div className="flex items-start justify-between gap-3 border-b border-white/8 py-1.5 last:border-b-0">
       <p className="text-sm font-bold text-white/50">{label}</p>
-      <p className="text-sm font-black text-white">{value}</p>
+      <p className="max-w-[65%] text-right text-sm font-black text-white">{value}</p>
     </div>
   );
 }

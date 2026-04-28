@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { BrandLogo } from "@/components/BrandLogo";
 import { formatLongDate } from "@/lib/date";
 import { useCoachStorage } from "@/lib/storage";
 
@@ -32,12 +33,7 @@ export function AppHeader() {
   return (
     <header className="mb-5 flex items-center justify-between gap-3">
       <div className="flex items-center gap-2.5">
-        <span
-          aria-hidden="true"
-          className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#ff7a18] to-[#ff4d00] text-sm font-black text-white shadow-[0_4px_14px_rgba(255,90,0,0.45)]"
-        >
-          A
-        </span>
+        <BrandLogo className="size-10 shrink-0 rounded-xl shadow-[0_4px_14px_rgba(255,90,0,0.35)]" priority />
         <div>
           <p className="text-[10px] font-black uppercase tracking-widest text-white/35">AthletIQ</p>
           {pageTitle ? (

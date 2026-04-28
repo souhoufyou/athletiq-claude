@@ -16,7 +16,6 @@ import type {
   CoachAiResponse,
   CompletedSession,
   EffortStatus,
-  Exercise,
   ExerciseLog
 } from "@/types/training";
 

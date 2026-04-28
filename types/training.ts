@@ -58,12 +58,85 @@ export type BreathFeedback =
 
 export type CautionLevel = "prudent" | "normal" | "agressif";
 
+export type UserSex = "female" | "male" | "other" | "prefer-not-to-say";
+
+export type RecoveryProfile = "poor" | "irregular" | "regular" | "good";
+
+export type SessionDurationPreference = "short" | "standard" | "long";
+
+export type ExternalSportIntensity = "low" | "moderate" | "high";
+
+export type BodyArea =
+  | "wrist"
+  | "shoulder"
+  | "back"
+  | "knee"
+  | "hip"
+  | "ankle"
+  | "elbow"
+  | "neck"
+  | "cardio"
+  | "other";
+
+export type ConstraintSeverity = "info" | "caution" | "avoid";
+
+export type PrimaryGoal =
+  | "perte-gras"
+  | "prise-masse"
+  | "recomposition"
+  | "performance"
+  | "sante";
+
+export type ExperienceLevel = "debutant" | "intermediaire" | "avance";
+
+export type Equipment = "salle-complete" | "halteres-maison" | "poids-corps";
+
+export type MovementPattern =
+  | "chest-compound"
+  | "chest-isolation"
+  | "back-vertical"
+  | "back-horizontal"
+  | "legs-quad"
+  | "legs-hinge"
+  | "legs-calf"
+  | "shoulders-compound"
+  | "shoulders-lateral"
+  | "shoulders-rear"
+  | "arms-biceps"
+  | "arms-triceps"
+  | "core"
+  | "cardio-steady"
+  | "cardio-hiit"
+  | "mobility"
+  | "fullbody";
+
 export type ProgressionDecision = "augmenter" | "maintenir" | "baisser" | "remplacer" | "alerte";
 
 export type StrengthReference = {
   lift: string;
   value: string;
   note?: string;
+  estimatedOneRepMaxKg?: number;
+  confidence?: "declared" | "estimated" | "measured";
+  lastTestedAt?: string;
+};
+
+export type ExternalSport = {
+  id: string;
+  name: string;
+  days: Weekday[];
+  intensity: ExternalSportIntensity;
+  notes?: string;
+};
+
+export type TrainingConstraint = {
+  id: string;
+  area: BodyArea;
+  label: string;
+  severity: ConstraintSeverity;
+  notes?: string;
+  avoidExerciseIds?: string[];
+  createdAt?: string;
 };
 
 export type UserSportProfile = {
@@ -204,7 +277,9 @@ export type Profile = {
 };
 
 export type UserSettings = {
+  schemaVersion: number;
   athleteName: string;
+  sex: UserSex;
   loadUnit: LoadUnit;
   currentWeightKg: number;
   targetWeightKg: number;
@@ -217,5 +292,21 @@ export type UserSettings = {
   heightCm: number;
   gym: string;
   mainGoal: string;
+  cardioLevel: string;
+  sleepQuality: string;
+  recoveryProfile: RecoveryProfile;
+  medicalNotes: string;
+  watchPoints: string[];
+  preferences: string[];
+  avoid: string[];
+  availableDays: Weekday[];
+  externalSports: ExternalSport[];
+  constraints: TrainingConstraint[];
+  strengthReferences: StrengthReference[];
+  sessionDurationPreference: SessionDurationPreference;
   weightLog?: WeightEntry[];
+  primaryGoal?: PrimaryGoal;
+  experienceLevel?: ExperienceLevel;
+  equipment?: Equipment;
+  weeklyFrequency?: number; // 2-6
 };

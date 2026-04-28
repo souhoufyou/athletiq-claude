@@ -2,9 +2,52 @@
 
 import { useState } from "react";
 import { useCoachStorage } from "@/lib/storage";
-import type { CautionLevel, Profile, Weekday, WeightEntry } from "@/types/training";
+import type {
+  CautionLevel,
+  Equipment,
+  ExperienceLevel,
+  PrimaryGoal,
+  Profile,
+  SessionDurationPreference,
+  UserSex,
+  Weekday,
+  WeightEntry
+} from "@/types/training";
 
 const AVATAR_CHOICES = ["💪", "🏋️", "🥋", "🏃", "🤸", "🧘", "👤", "🦁", "🔥", "⚡"];
+
+const goalLabels: Record<PrimaryGoal, string> = {
+  "perte-gras": "Perte de gras",
+  "prise-masse": "Prise de masse",
+  recomposition: "Recomposition",
+  performance: "Performance",
+  sante: "Santé"
+};
+
+const equipmentLabels: Record<Equipment, string> = {
+  "salle-complete": "Salle complète",
+  "halteres-maison": "Maison équipée",
+  "poids-corps": "Poids du corps"
+};
+
+const experienceLabels: Record<ExperienceLevel, string> = {
+  debutant: "Débutant",
+  intermediaire: "Intermédiaire",
+  avance: "Avancé"
+};
+
+const sexLabels: Record<UserSex, string> = {
+  female: "Femme",
+  male: "Homme",
+  other: "Autre",
+  "prefer-not-to-say": "Non renseigné"
+};
+
+const durationLabels: Record<SessionDurationPreference, string> = {
+  short: "35-45 min",
+  standard: "50-65 min",
+  long: "70-90 min"
+};
 
 const weekdays: Array<{ value: Weekday; label: string }> = [
   { value: "monday", label: "Lundi" },
@@ -18,6 +61,7 @@ const weekdays: Array<{ value: Weekday; label: string }> = [
 
 export function SettingsPanel() {
   const [confirmReset, setConfirmReset] = useState(false);
+  const [confirmRegen, setConfirmRegen] = useState(false);
   const {
     activeProfileId,
     createProfile,
@@ -25,6 +69,7 @@ export function SettingsPanel() {
     history,
     isReady,
     profiles,
+    regenerateProgram,
     renameProfile,
     resetAll,
     setSettings,
@@ -71,6 +116,18 @@ export function SettingsPanel() {
             placeholder="Ton prénom"
             value={settings.athleteName}
           />
+        </label>
+        <label className="mt-4 block">
+          <span className="text-sm font-bold text-white/60">Profil biologique</span>
+          <select
+            className="mt-1 h-12 w-full rounded-md border border-white/10 bg-white/5 px-3 font-semibold text-white outline-none focus:border-sky focus:ring-2 focus:ring-sky/20"
+            onChange={(event) => setSettings({ ...settings, sex: event.target.value as UserSex })}
+            value={settings.sex}
+          >
+            {(Object.entries(sexLabels) as Array<[UserSex, string]>).map(([value, label]) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
+          </select>
         </label>
         <div className="mt-4 grid grid-cols-2 gap-3">
           <NumberField
@@ -135,6 +192,49 @@ export function SettingsPanel() {
           })}
         </div>
 
+        <p className="mt-5 text-sm font-semibold text-white/55">Jours disponibles pour la muscu</p>
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          {weekdays.map((day) => {
+            const checked = settings.availableDays.includes(day.value);
+
+            return (
+              <label
+                className={`flex min-h-12 items-center gap-2 rounded-md border px-3 font-bold ${
+                  checked ? "border-sea/40 bg-sea/10 text-sea" : "border-white/8 bg-white/5 text-white/60"
+                }`}
+                key={day.value}
+              >
+                <input
+                  checked={checked}
+                  onChange={(event) => {
+                    const nextDays = event.target.checked
+                      ? [...settings.availableDays, day.value]
+                      : settings.availableDays.filter((item) => item !== day.value);
+                    setSettings({ ...settings, availableDays: nextDays.length > 0 ? nextDays : settings.availableDays });
+                  }}
+                  type="checkbox"
+                />
+                {day.label}
+              </label>
+            );
+          })}
+        </div>
+
+        <label className="mt-4 block">
+          <span className="text-sm font-bold text-white/60">Durée préférée des séances</span>
+          <select
+            className="mt-1 h-12 w-full rounded-md border border-white/10 bg-white/5 px-3 font-semibold text-white outline-none focus:border-sky focus:ring-2 focus:ring-sky/20"
+            onChange={(event) =>
+              setSettings({ ...settings, sessionDurationPreference: event.target.value as SessionDurationPreference })
+            }
+            value={settings.sessionDurationPreference}
+          >
+            {(Object.entries(durationLabels) as Array<[SessionDurationPreference, string]>).map(([value, label]) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
+          </select>
+        </label>
+
         <label className="mt-4 block">
           <span className="text-sm font-bold text-white/60">Niveau de prudence</span>
           <select
@@ -168,6 +268,133 @@ export function SettingsPanel() {
           setSettings({ ...settings, weightLog: nextLog, currentWeightKg: entry.kg });
         }}
       />
+
+      <section className="card-dark p-4">
+        <h2 className="text-xl font-black text-white">Préférences & contraintes</h2>
+        <p className="mt-1 text-sm font-semibold text-white/55">
+          Ces listes sont utilisées à la prochaine régénération du programme.
+        </p>
+        <TextListField
+          label="Points de vigilance"
+          onChange={(values) => setSettings({ ...settings, watchPoints: values })}
+          placeholder="ex. poignet droit, lombaires, genou gauche"
+          values={settings.watchPoints}
+        />
+        <TextListField
+          label="Préférences"
+          onChange={(values) => setSettings({ ...settings, preferences: values })}
+          placeholder="ex. machines, haltères, full body"
+          values={settings.preferences}
+        />
+        <TextListField
+          label="Exercices à éviter"
+          onChange={(values) => setSettings({ ...settings, avoid: values })}
+          placeholder="ex. dips, squat barre, course"
+          values={settings.avoid}
+        />
+      </section>
+
+      <section className="card-dark p-4">
+        <h2 className="text-xl font-black text-white">Programme & objectif</h2>
+        <p className="mt-1 text-sm font-semibold text-white/55">
+          Modifie ton objectif, ta fréquence ou ton équipement pour régénérer un programme adapté.
+        </p>
+
+        <div className="mt-4 space-y-3">
+          <div>
+            <p className="text-sm font-bold text-white/60">Objectif principal</p>
+            <select
+              className="mt-1 h-12 w-full rounded-md border border-white/10 bg-white/5 px-3 font-semibold text-white outline-none focus:border-sky focus:ring-2 focus:ring-sky/20"
+              onChange={(e) => setSettings({ ...settings, primaryGoal: e.target.value as PrimaryGoal })}
+              value={settings.primaryGoal ?? "recomposition"}
+            >
+              {(Object.entries(goalLabels) as Array<[PrimaryGoal, string]>).map(([value, label]) => (
+                <option key={value} value={value}>{label}</option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <p className="text-sm font-bold text-white/60">Fréquence (séances/semaine)</p>
+            <div className="mt-1 grid grid-cols-5 gap-2">
+              {[2, 3, 4, 5, 6].map((freq) => (
+                <button
+                  className={`h-11 rounded-md border font-black transition ${
+                    (settings.weeklyFrequency ?? 4) === freq
+                      ? "border-sky/50 bg-sky/10 text-sky"
+                      : "border-white/10 bg-white/5 text-white/60"
+                  }`}
+                  key={freq}
+                  onClick={() => setSettings({ ...settings, weeklyFrequency: freq })}
+                  type="button"
+                >
+                  {freq}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <p className="text-sm font-bold text-white/60">Équipement</p>
+            <select
+              className="mt-1 h-12 w-full rounded-md border border-white/10 bg-white/5 px-3 font-semibold text-white outline-none focus:border-sky focus:ring-2 focus:ring-sky/20"
+              onChange={(e) => setSettings({ ...settings, equipment: e.target.value as Equipment })}
+              value={settings.equipment ?? "salle-complete"}
+            >
+              {(Object.entries(equipmentLabels) as Array<[Equipment, string]>).map(([value, label]) => (
+                <option key={value} value={value}>{label}</option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <p className="text-sm font-bold text-white/60">Niveau d&apos;expérience</p>
+            <select
+              className="mt-1 h-12 w-full rounded-md border border-white/10 bg-white/5 px-3 font-semibold text-white outline-none focus:border-sky focus:ring-2 focus:ring-sky/20"
+              onChange={(e) => setSettings({ ...settings, experienceLevel: e.target.value as ExperienceLevel })}
+              value={settings.experienceLevel ?? "intermediaire"}
+            >
+              {(Object.entries(experienceLabels) as Array<[ExperienceLevel, string]>).map(([value, label]) => (
+                <option key={value} value={value}>{label}</option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <button
+          className="mt-4 h-12 w-full rounded-md border border-sky/30 bg-sky/10 px-4 font-black text-sky transition hover:bg-sky/20"
+          onClick={() => setConfirmRegen(true)}
+          type="button"
+        >
+          Régénérer mon programme
+        </button>
+        {confirmRegen ? (
+          <div className="mt-3 rounded-lg border border-sky/20 bg-sky/10 p-3">
+            <p className="text-sm font-black text-sky">
+              Cela remplace le programme actuel par un nouveau basé sur tes paramètres ci-dessus. L&apos;historique des séances déjà validées est conservé.
+            </p>
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <button
+                className="h-11 rounded-md border border-white/10 bg-white/8 px-3 font-black text-white"
+                onClick={() => setConfirmRegen(false)}
+                type="button"
+              >
+                Annuler
+              </button>
+              <button
+                className="h-11 rounded-md bg-sky px-3 font-black text-white"
+                onClick={() => {
+                  regenerateProgram();
+                  setConfirmRegen(false);
+                }}
+                type="button"
+              >
+                Régénérer
+              </button>
+            </div>
+          </div>
+        ) : null}
+      </section>
 
       <section className="card-dark p-4">
         <h2 className="text-xl font-black text-white">Données locales</h2>
@@ -258,6 +485,41 @@ function ToggleRow({
       <span>{label}</span>
       <input checked={checked} onChange={(event) => onChange(event.target.checked)} type="checkbox" />
     </label>
+  );
+}
+
+function TextListField({
+  label,
+  onChange,
+  placeholder,
+  values
+}: {
+  label: string;
+  onChange: (values: string[]) => void;
+  placeholder?: string;
+  values: string[];
+}) {
+  return (
+    <label className="mt-4 block">
+      <span className="text-sm font-bold text-white/60">{label}</span>
+      <textarea
+        className="mt-1 min-h-20 w-full resize-none rounded-md border border-white/10 bg-white/5 px-3 py-2 text-sm font-semibold text-white outline-none focus:border-sky focus:ring-2 focus:ring-sky/20"
+        onChange={(event) => onChange(parseListInput(event.target.value))}
+        placeholder={placeholder}
+        value={values.join("\n")}
+      />
+    </label>
+  );
+}
+
+function parseListInput(value: string): string[] {
+  return Array.from(
+    new Set(
+      value
+        .split(/[\n,;]+/)
+        .map((item) => item.trim())
+        .filter(Boolean)
+    )
   );
 }
 

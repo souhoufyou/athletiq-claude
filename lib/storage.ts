@@ -3,12 +3,17 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { athleteProfile, weeklyProgram } from "@/data/program";
 import { getDateKey } from "@/lib/date";
+import { adaptProgramAfterSession } from "@/lib/programAdaptation";
+import { adaptSettingsAfterSession } from "@/lib/profileAdaptation";
+import { buildProgram } from "@/lib/programBuilder";
 import { calculateProgression, type ProgressionSessionContext } from "@/lib/progression";
+import { CURRENT_SETTINGS_SCHEMA_VERSION, normalizeUserSettings } from "@/lib/settingsSchema";
 import { createEmptyLogs, defaultSessionFeedback, getNextSession, getTodaySession } from "@/lib/session";
 import type {
   ActiveSession,
   CoachAiResponse,
   CompletedSession,
+  ExternalSport,
   EffortStatus,
   Exercise,
   ExerciseLog,
@@ -61,8 +66,24 @@ const LEGACY_PROGRAM_KEY = "coach-adaptatif:program";
 const LEGACY_SETTINGS_KEY = "coach-adaptatif:settings";
 const LEGACY_ONBOARDING_KEY = "coach-adaptatif:onboarding-done";
 
+const allWeekdays: Weekday[] = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+const defaultExternalSports: ExternalSport[] =
+  athleteProfile.judoDays.length > 0
+    ? [
+        {
+          id: "judo",
+          name: "Judo",
+          days: athleteProfile.judoDays,
+          intensity: "high",
+          notes: "Sport externe a integrer dans la fatigue et la recuperation."
+        }
+      ]
+    : [];
+
 const defaultSettings: UserSettings = {
+  schemaVersion: CURRENT_SETTINGS_SCHEMA_VERSION,
   athleteName: athleteProfile.firstName,
+  sex: "prefer-not-to-say",
   loadUnit: "kg",
   currentWeightKg: athleteProfile.startingWeightKg,
   targetWeightKg: athleteProfile.targetWeightKg,
@@ -74,7 +95,32 @@ const defaultSettings: UserSettings = {
   age: athleteProfile.age,
   heightCm: athleteProfile.heightCm,
   gym: athleteProfile.gym,
-  mainGoal: athleteProfile.mainGoal
+  mainGoal: athleteProfile.mainGoal,
+  cardioLevel: athleteProfile.cardioLevel,
+  sleepQuality: athleteProfile.sleep,
+  recoveryProfile: "irregular",
+  medicalNotes: athleteProfile.medicalNotes.join("\n"),
+  watchPoints: athleteProfile.watchPoints,
+  preferences: athleteProfile.preferences,
+  avoid: athleteProfile.avoid,
+  availableDays: allWeekdays,
+  externalSports: defaultExternalSports,
+  constraints: [
+    ...athleteProfile.watchPoints.map((point, index) => ({
+      id: `seed-watch-${index}`,
+      area: point.toLowerCase().includes("poignet") ? ("wrist" as const) : ("other" as const),
+      label: point,
+      severity: "caution" as const
+    })),
+    ...athleteProfile.medicalNotes.map((note, index) => ({
+      id: `seed-medical-${index}`,
+      area: "other" as const,
+      label: note,
+      severity: "info" as const
+    }))
+  ],
+  strengthReferences: athleteProfile.strengthReferences,
+  sessionDurationPreference: "standard"
 };
 
 function readJson<T>(key: string, fallback: T): T {
@@ -193,13 +239,15 @@ function loadProfileIntoStore(profileId: string, profilesOverride?: Profile[]) {
   const savedActiveSession = readJson<ActiveSession | null>(activeSessionKeyFor(profileId), null);
   const history = readJson<CompletedSession[]>(historyKeyFor(profileId), []);
   const program = readJson<PlannedSession[]>(programKeyFor(profileId), weeklyProgram);
-  const settings: UserSettings = {
-    ...defaultSettings,
-    ...readJson<Partial<UserSettings>>(settingsKeyFor(profileId), defaultSettings)
-  };
+  const rawSettings = readJson<Partial<UserSettings> | null>(settingsKeyFor(profileId), null);
+  const settings = normalizeUserSettings(rawSettings, defaultSettings);
   const hasExistingData =
     typeof window !== "undefined" && window.localStorage.getItem(settingsKeyFor(profileId)) !== null;
   const onboardingFlag = readJson<boolean>(onboardingKeyFor(profileId), false);
+
+  if (hasExistingData) {
+    writeJson(settingsKeyFor(profileId), settings);
+  }
 
   setStore({
     isReady: true,
@@ -251,18 +299,12 @@ function setHistoryStore(updater: (curr: CompletedSession[]) => CompletedSession
   emit();
 }
 
-function setProgramStore(updater: (curr: PlannedSession[]) => PlannedSession[]) {
-  const next = updater(store.currentProgram);
-  store = { ...store, currentProgram: next };
-  writeJson(programKeyFor(store.activeProfileId), next);
-  emit();
-}
-
 function setSettingsStore(next: UserSettings) {
-  store = { ...store, settings: next };
-  writeJson(settingsKeyFor(store.activeProfileId), next);
+  const normalized = normalizeUserSettings(next, defaultSettings);
+  store = { ...store, settings: normalized };
+  writeJson(settingsKeyFor(store.activeProfileId), normalized);
   if (typeof document !== "undefined") {
-    document.documentElement.classList.toggle("dark", next.darkMode);
+    document.documentElement.classList.toggle("dark", normalized.darkMode);
   }
   emit();
 }
@@ -481,9 +523,18 @@ function completeSessionAction(session: PlannedSession): CompletedSession | unde
 
   // Apply all three changes in one batched store update so subscribers see consistency
   const nextHistory = [completed, ...store.history];
-  const nextProgram = applyProgressionsToProgram(store.currentProgram, session.id, progressions);
-  store = { ...store, history: nextHistory, currentProgram: nextProgram, activeSession: null };
+  const nextSettings = adaptSettingsAfterSession(store.settings, completed);
+  const progressedProgram = applyProgressionsToProgram(store.currentProgram, session.id, progressions);
+  const nextProgram = adaptProgramAfterSession(progressedProgram, completed, nextSettings);
+  store = {
+    ...store,
+    history: nextHistory,
+    currentProgram: nextProgram,
+    settings: nextSettings,
+    activeSession: null
+  };
   writeJson(historyKeyFor(store.activeProfileId), nextHistory);
+  writeJson(settingsKeyFor(store.activeProfileId), nextSettings);
   writeJson(programKeyFor(store.activeProfileId), nextProgram);
   if (typeof window !== "undefined") {
     window.localStorage.removeItem(activeSessionKeyFor(store.activeProfileId));
@@ -494,12 +545,32 @@ function completeSessionAction(session: PlannedSession): CompletedSession | unde
 }
 
 function completeOnboardingAction(next: UserSettings) {
-  writeJson(settingsKeyFor(store.activeProfileId), next);
+  const normalizedSettings = normalizeUserSettings(next, defaultSettings);
+  // Generate a tailored program from the captured goals/equipment/frequency
+  const program = buildProgram(normalizedSettings);
+  writeJson(settingsKeyFor(store.activeProfileId), normalizedSettings);
+  writeJson(programKeyFor(store.activeProfileId), program);
   writeJson(onboardingKeyFor(store.activeProfileId), true);
-  store = { ...store, settings: next, isOnboardingDone: true };
+  store = {
+    ...store,
+    settings: normalizedSettings,
+    currentProgram: program,
+    isOnboardingDone: true
+  };
   if (typeof document !== "undefined") {
-    document.documentElement.classList.toggle("dark", next.darkMode);
+    document.documentElement.classList.toggle("dark", normalizedSettings.darkMode);
   }
+  emit();
+}
+
+/**
+ * Regenerate the active profile's program from current settings.
+ * Useful when the user changes their goal, frequency, or equipment after onboarding.
+ */
+function regenerateProgramAction() {
+  const program = buildProgram(store.settings);
+  writeJson(programKeyFor(store.activeProfileId), program);
+  store = { ...store, currentProgram: program };
   emit();
 }
 
@@ -523,10 +594,23 @@ function createProfileAction(name: string, avatar: string = "🏋️"): Profile 
   const id = `profile-${Date.now().toString(36)}`;
   const next: Profile = { id, name: name.trim() || "Nouveau", avatar };
   const nextProfiles = [...store.profiles, next];
-  const freshSettings: UserSettings = { ...defaultSettings, athleteName: next.name };
+  // Bare defaults — onboarding will replace mainGoal, primaryGoal, etc. then regenerate program.
+  const freshSettings: UserSettings = {
+    ...defaultSettings,
+    athleteName: next.name,
+    judoDays: [],
+    benchOneRepMaxKg: 0,
+    primaryGoal: undefined,
+    experienceLevel: undefined,
+    equipment: undefined,
+    weeklyFrequency: undefined
+  };
+  // Empty placeholder program until onboarding completes
+  const placeholderProgram: PlannedSession[] = [];
 
   writeJson<ProfilesState>(PROFILES_KEY, { profiles: nextProfiles, activeProfileId: id });
   writeJson(settingsKeyFor(id), freshSettings);
+  writeJson(programKeyFor(id), placeholderProgram);
   writeJson(onboardingKeyFor(id), false);
 
   store = {
@@ -535,7 +619,7 @@ function createProfileAction(name: string, avatar: string = "🏋️"): Profile 
     activeProfileId: id,
     activeSession: null,
     history: [],
-    currentProgram: weeklyProgram,
+    currentProgram: placeholderProgram,
     settings: freshSettings,
     isOnboardingDone: false
   };
@@ -655,6 +739,7 @@ export function useCoachStorage() {
     nextSession,
     pauseSessionTimer: pauseSessionTimerAction,
     profiles,
+    regenerateProgram: regenerateProgramAction,
     renameProfile: renameProfileAction,
     replaceExercise: replaceExerciseAction,
     resetAll: resetAllAction,
