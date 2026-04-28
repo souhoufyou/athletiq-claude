@@ -1,0 +1,581 @@
+"use client";
+
+import { useMemo } from "react";
+import { useCoachStorage } from "@/lib/storage";
+import type { CompletedSession, Exercise, ExerciseLog, PlannedSession } from "@/types/training";
+
+type PerformanceKind = "cardio" | "strength";
+
+type PerformanceDefinition = {
+  key: string;
+  label: string;
+  kind: PerformanceKind;
+  match: RegExp;
+  referenceBest?: string;
+};
+
+type PerformanceEntry = {
+  date: string;
+  exerciseName: string;
+  log: ExerciseLog;
+  session: CompletedSession;
+  loadKg?: number;
+  repsTotal?: number;
+  volume?: number;
+  cardio: CardioMetrics;
+};
+
+type CardioMetrics = {
+  distanceKm?: number;
+  durationMin?: number;
+  incline?: number;
+  rounds?: number;
+  speedKmh?: number;
+};
+
+type ExercisePerformance = {
+  best: string;
+  bestBadge?: string;
+  cardioBest?: CardioMetrics;
+  definition: PerformanceDefinition;
+  latest: string;
+  nextTarget: string;
+  progression: string;
+  recentDelta: number;
+  trend: "douleur" | "pas assez de données" | "progresse" | "régresse" | "stable";
+  volume?: number;
+};
+
+const performanceDefinitions: PerformanceDefinition[] = [
+  {
+    key: "bench",
+    label: "Développé couché",
+    kind: "strength",
+    match: /d[ée]velopp[ée] couch|developpe couche|bench/i,
+    referenceBest: "127 kg x 1"
+  },
+  { key: "leg-press", label: "Presse à cuisses", kind: "strength", match: /presse|leg press/i },
+  { key: "lat-pulldown", label: "Tirage vertical", kind: "strength", match: /tirage vertical|tractions? assist/i },
+  { key: "rowing", label: "Rowing", kind: "strength", match: /rowing/i },
+  { key: "shoulder-press", label: "Développé épaules", kind: "strength", match: /d[ée]velopp[ée] [ée]paules|shoulder press/i },
+  {
+    key: "hinge",
+    label: "Hip thrust / soulevé roumain",
+    kind: "strength",
+    match: /hip thrust|soulev[ée] de terre roumain|roumain|rdl|deadlift/i,
+    referenceBest: "170 kg"
+  },
+  { key: "leg-extension", label: "Leg extension", kind: "strength", match: /leg extension/i },
+  { key: "leg-curl", label: "Leg curl", kind: "strength", match: /leg curl/i },
+  { key: "incline-treadmill", label: "Tapis incliné", kind: "cardio", match: /tapis|marche|zone 2/i },
+  { key: "interval-cardio", label: "Rameur / intervalles", kind: "cardio", match: /rameur|intervalles|stairmaster|rounds?/i },
+  { key: "grip", label: "Grip / suspension", kind: "strength", match: /farmer|suspension|grip|hang/i }
+];
+
+export function PerformanceDashboard() {
+  const { currentProgram, history, isReady, settings } = useCoachStorage();
+  const dashboard = useMemo(
+    () => buildPerformanceDashboard(history, currentProgram),
+    [currentProgram, history]
+  );
+
+  if (!isReady) {
+    return <div className="rounded-lg bg-white p-5 font-bold shadow-soft">Chargement...</div>;
+  }
+
+  if (history.length === 0) {
+    return (
+      <section className="card-dark p-5">
+        <p className="text-sm font-black uppercase text-sky">Mes performances</p>
+        <h2 className="mt-1 text-2xl font-black text-white">Fais ta première séance pour générer tes performances.</h2>
+        <p className="mt-2 text-sm font-semibold text-white/55">
+          Les records, volumes, tendances et prochaines cibles seront calculés depuis ton historique local.
+        </p>
+      </section>
+    );
+  }
+
+  const bench = dashboard.performances.find((item) => item.definition.key === "bench");
+
+  return (
+    <div className="space-y-4">
+      <section className="overflow-hidden rounded-2xl border border-white/10 premium-gradient p-5 text-white shadow-soft">
+        <p className="text-sm font-black uppercase text-sky">Vue athlète</p>
+        <h2 className="mt-1 text-3xl font-black leading-tight">
+          {bench?.trend === "progresse" ? "Tu avances" : "Repères principaux"}
+        </h2>
+        <div className="mt-5 grid grid-cols-3 gap-2">
+          <HeroMetric label="Bench" value={bench?.latest ?? "-"} />
+          <HeroMetric label="Record" value={bench?.best ?? "127 kg x 1"} />
+          <HeroMetric label="Cible" value={bench?.nextTarget ?? "-"} />
+        </div>
+      </section>
+
+      <GoalsSection
+        benchOneRepMaxKg={settings.benchOneRepMaxKg}
+        judoDaysCount={settings.judoDays.length}
+        mainGoal={settings.mainGoal}
+        targetWeightKg={settings.targetWeightKg}
+      />
+
+      <SignalSection
+        empty="Aucun signal critique récent."
+        items={dashboard.watchItems}
+        title="À surveiller"
+        tone="danger"
+      />
+
+      <SignalSection
+        empty="Pas encore assez de données positives."
+        items={dashboard.topProgressions}
+        title="Top progressions"
+        tone="progress"
+      />
+
+      <SignalSection
+        empty="Aucune cible prioritaire."
+        items={dashboard.nextTargets}
+        title="Prochaines cibles"
+        tone="info"
+      />
+
+      <section className="space-y-3">
+        <div>
+          <p className="text-sm font-black uppercase text-white/40">Exercices suivis</p>
+          <h2 className="mt-1 text-2xl font-black text-white">Cartes performances</h2>
+        </div>
+        {dashboard.performances.map((performance) => (
+          <PerformanceCard key={performance.definition.key} performance={performance} />
+        ))}
+      </section>
+    </div>
+  );
+}
+
+function PerformanceCard({ performance }: { performance: ExercisePerformance }) {
+  const isCardio = performance.definition.kind === "cardio";
+
+  return (
+    <article className="card-dark p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h3 className="text-2xl font-black leading-tight text-white">{performance.definition.label}</h3>
+          <p className="mt-1 text-sm font-semibold text-white/55">Progression récente : {performance.progression}</p>
+        </div>
+        <TrendBadge trend={performance.trend} />
+      </div>
+
+      <div className="mt-4 grid grid-cols-2 gap-2">
+        <PerfTile label="Dernière perf" value={performance.latest} />
+        <PerfTile label="Meilleure perf" value={performance.best} badge={performance.bestBadge} />
+        <PerfTile label="Prochaine cible" value={performance.nextTarget} badge="prochaine cible" />
+        <PerfTile
+          label={isCardio ? "Meilleure durée/intensité" : "Volume dernière séance"}
+          value={isCardio ? formatCardioMetrics(performance.cardioBest) : formatVolume(performance.volume)}
+        />
+      </div>
+    </article>
+  );
+}
+
+function GoalsSection({
+  benchOneRepMaxKg,
+  judoDaysCount,
+  mainGoal,
+  targetWeightKg
+}: {
+  benchOneRepMaxKg: number;
+  judoDaysCount: number;
+  mainGoal: string;
+  targetWeightKg: number;
+}) {
+  const benchWorkTarget = Math.round(benchOneRepMaxKg * 0.79 / 2.5) * 2.5; // ~79% 1RM → 5x5 work weight
+  const benchNextMax = Math.round(benchOneRepMaxKg * 1.06 / 2.5) * 2.5; // +6% PR target
+
+  const goals = [
+    mainGoal,
+    `Objectif poids : ~${targetWeightKg} kg`,
+    `Développé couché travail : ${benchWorkTarget} kg × 5 × 5 propre`,
+    `Prochain record bench visé : ${benchNextMax} kg × 1`,
+    "Objectif cardio : souffle et récupération en amélioration",
+    judoDaysCount > 0
+      ? `Judo ${judoDaysCount}×/semaine : améliorer souffle, grip et récupération`
+      : "Maintenir la mobilité et la santé articulaire"
+  ].filter(Boolean);
+
+  return (
+    <section className="rounded-xl border border-sky/20 bg-sky/10 p-4 shadow-soft">
+      <h2 className="text-lg font-black text-white">Objectifs principaux</h2>
+      <div className="mt-3 space-y-2">
+        {goals.map((goal) => (
+          <p className="rounded-md bg-white/8 p-3 text-sm font-semibold leading-relaxed text-white/80" key={goal}>
+            {goal}
+          </p>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function SignalSection({
+  empty,
+  items,
+  title,
+  tone
+}: {
+  empty: string;
+  items: string[];
+  title: string;
+  tone: "danger" | "info" | "progress";
+}) {
+  const toneClass = {
+    danger: "border-coral/20 bg-coral/10",
+    info: "border-sky/20 bg-sky/10",
+    progress: "border-amber/20 bg-amber/10"
+  }[tone];
+
+  return (
+    <section className={`rounded-xl border p-4 shadow-soft ${toneClass}`}>
+      <h2 className="text-lg font-black text-white">{title}</h2>
+      <div className="mt-3 space-y-2">
+        {items.length ? (
+          items.slice(0, title === "Top progressions" ? 3 : 6).map((item) => (
+            <p className="rounded-md bg-white/8 p-3 text-sm font-semibold leading-relaxed text-white/80" key={item}>
+              {item}
+            </p>
+          ))
+        ) : (
+          <p className="rounded-md bg-white/8 p-3 text-sm font-semibold text-white/50">{empty}</p>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function HeroMetric({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-md bg-white/10 p-3 text-center">
+      <p className="text-lg font-black leading-tight">{value}</p>
+      <p className="mt-1 text-[11px] font-black uppercase text-white/60">{label}</p>
+    </div>
+  );
+}
+
+function PerfTile({ badge, label, value }: { badge?: string; label: string; value: string }) {
+  return (
+    <div className="min-h-24 rounded-lg border border-white/8 bg-white/5 p-3">
+      <div className="flex items-start justify-between gap-2">
+        <p className="text-xs font-black uppercase text-white/45">{label}</p>
+        {badge ? <span className="rounded bg-amber/10 px-2 py-1 text-[10px] font-black uppercase text-amber">{badge}</span> : null}
+      </div>
+      <p className="mt-2 text-xl font-black leading-tight text-white">{value}</p>
+    </div>
+  );
+}
+
+function TrendBadge({ trend }: { trend: ExercisePerformance["trend"] }) {
+  const classes = {
+    douleur: "bg-red-500/10 text-red-600",
+    "pas assez de données": "bg-white/10 text-white/50",
+    progresse: "bg-sea/10 text-sea",
+    régresse: "bg-coral/10 text-coral",
+    stable: "bg-sky/10 text-sky"
+  }[trend];
+
+  return <span className={`shrink-0 rounded-md px-3 py-2 text-xs font-black uppercase ${classes}`}>{trend}</span>;
+}
+
+function buildPerformanceDashboard(history: CompletedSession[], program: PlannedSession[]) {
+  const performances = performanceDefinitions.map((definition) => buildExercisePerformance(definition, history, program));
+  const watchItems = buildWatchItems(history, performances);
+  const topProgressions = performances
+    .filter((performance) => performance.recentDelta > 0)
+    .sort((a, b) => b.recentDelta - a.recentDelta)
+    .slice(0, 3)
+    .map((performance) => `${performance.definition.label} : ${performance.progression}`);
+
+  return {
+    nextTargets: performances
+      .filter((performance) => performance.nextTarget !== "À définir")
+      .slice(0, 5)
+      .map((performance) => `${performance.definition.label} : ${performance.nextTarget}`),
+    performances,
+    topProgressions,
+    watchItems
+  };
+}
+
+function buildExercisePerformance(
+  definition: PerformanceDefinition,
+  history: CompletedSession[],
+  program: PlannedSession[]
+): ExercisePerformance {
+  const entries = collectEntries(definition, history);
+  const latest = entries.at(-1);
+  const previous = entries.at(-2);
+  const planned = findPlannedExercise(program, definition.match);
+  const trend = getTrend(entries);
+  const recentDelta = getRecentDelta(latest, previous, definition.kind);
+  const progression = formatRecentProgression(recentDelta, definition.kind);
+  const bestCardio = definition.kind === "cardio" ? getBestCardio(entries) : undefined;
+  const bestStrength = definition.kind === "strength" ? getBestStrength(entries, definition.referenceBest) : undefined;
+  const bestLabel = bestCardio?.label ?? bestStrength?.label ?? "Aucune donnée";
+
+  return {
+    best: bestLabel,
+    bestBadge: bestStrength?.isReference || entries.length ? "record" : undefined,
+    cardioBest: bestCardio?.cardio,
+    definition,
+    latest: latest ? formatEntry(latest, definition.kind) : "Aucune donnée",
+    nextTarget: planned ? formatPlannedTarget(planned) : "À définir",
+    progression,
+    recentDelta,
+    trend,
+    volume: latest?.volume
+  };
+}
+
+function collectEntries(definition: PerformanceDefinition, history: CompletedSession[]): PerformanceEntry[] {
+  return [...history]
+    .reverse()
+    .flatMap((session) =>
+      Object.values(session.logs).flatMap((log) => {
+        const progression = session.progressions?.[log.exerciseId];
+        const exerciseName = progression?.exerciseName ?? log.exerciseId;
+
+        if (!definition.match.test(`${log.exerciseId} ${exerciseName}`)) {
+          return [];
+        }
+
+        const loadKg = parseKg(log.usedLoad);
+        const reps = parseReps(log.completedReps);
+        const volume = loadKg !== undefined && reps.total > 0 ? loadKg * reps.total : undefined;
+
+        return [
+          {
+            cardio: parseCardioMetrics(`${log.usedLoad} ${log.completedReps} ${log.comment} ${progression?.nextTarget ?? ""}`),
+            date: session.completedAt,
+            exerciseName,
+            loadKg,
+            log,
+            repsTotal: reps.total || undefined,
+            session,
+            volume
+          }
+        ];
+      })
+    );
+}
+
+function findPlannedExercise(program: PlannedSession[], match: RegExp): Exercise | undefined {
+  return program.flatMap((session) => session.exercises).find((exercise) => match.test(`${exercise.id} ${exercise.name}`));
+}
+
+function getTrend(entries: PerformanceEntry[]): ExercisePerformance["trend"] {
+  const recent = entries.slice(-4);
+  const hasPain = recent.some((entry) => {
+    const text = `${entry.log.comment} ${entry.log.status}`;
+    return entry.log.status === "pain" || /douleur|poignet|épaule|epaule|dos|genou|oppression|vertige/i.test(text);
+  });
+
+  if (hasPain) {
+    return "douleur";
+  }
+
+  if (entries.length < 2) {
+    return "pas assez de données";
+  }
+
+  const latest = entries.at(-1);
+  const previous = entries.at(-2);
+  const delta = getRecentDelta(latest, previous, latest?.loadKg !== undefined ? "strength" : "cardio");
+
+  if (delta > 0.5) {
+    return "progresse";
+  }
+
+  if (delta < -0.5) {
+    return "régresse";
+  }
+
+  return "stable";
+}
+
+function getRecentDelta(latest: PerformanceEntry | undefined, previous: PerformanceEntry | undefined, kind: PerformanceKind) {
+  if (!latest || !previous) {
+    return 0;
+  }
+
+  if (kind === "cardio") {
+    return cardioScore(latest.cardio) - cardioScore(previous.cardio);
+  }
+
+  if (latest.loadKg !== undefined && previous.loadKg !== undefined && latest.loadKg !== previous.loadKg) {
+    return latest.loadKg - previous.loadKg;
+  }
+
+  return (latest.volume ?? 0) - (previous.volume ?? 0);
+}
+
+function getBestStrength(entries: PerformanceEntry[], referenceBest?: string) {
+  const bestEntry = entries
+    .filter((entry) => entry.loadKg !== undefined)
+    .sort((a, b) => (b.loadKg ?? 0) - (a.loadKg ?? 0) || (b.volume ?? 0) - (a.volume ?? 0))[0];
+  const referenceLoad = parseKg(referenceBest);
+
+  if (referenceBest && (bestEntry?.loadKg === undefined || (referenceLoad ?? 0) >= bestEntry.loadKg)) {
+    return { isReference: true, label: referenceBest };
+  }
+
+  return { isReference: false, label: bestEntry ? formatEntry(bestEntry, "strength") : referenceBest ?? "Aucune donnée" };
+}
+
+function getBestCardio(entries: PerformanceEntry[]) {
+  const bestEntry = entries.sort((a, b) => cardioScore(b.cardio) - cardioScore(a.cardio))[0];
+
+  return {
+    cardio: bestEntry?.cardio,
+    isReference: false,
+    label: bestEntry ? formatCardioMetrics(bestEntry.cardio) : "Aucune donnée"
+  };
+}
+
+function buildWatchItems(history: CompletedSession[], performances: ExercisePerformance[]) {
+  const items = new Set<string>();
+
+  for (const session of history.slice(0, 8)) {
+    for (const log of Object.values(session.logs)) {
+      const progression = session.progressions?.[log.exerciseId];
+      const name = progression?.exerciseName ?? log.exerciseId;
+      const text = `${name} ${log.comment} ${progression?.warning ?? ""} ${session.feedback?.breath ?? ""}`;
+
+      if (log.status === "pain" || /douleur|poignet|épaule|epaule|dos|genou/i.test(text)) {
+        items.add(`${name} : douleur ou gêne signalée`);
+      }
+
+      if (log.status === "hard") {
+        items.add(`${name} : souvent trop dur, surveiller charge ou volume`);
+      }
+
+      if (/cardio|tapis|rameur|intervalles|stairmaster/i.test(name) && (log.status === "hard" || /tres-mauvais|vertige|oppression|souffle/i.test(text))) {
+        items.add(`${name} : souffle/cardio à surveiller`);
+      }
+    }
+  }
+
+  for (const performance of performances) {
+    if (performance.trend === "stable") {
+      items.add(`${performance.definition.label} : tendance stable, viser reps propres ou petit ajustement`);
+    }
+  }
+
+  if ([...items].some((item) => /poignet/i.test(item))) {
+    items.add("Poignet droit : garder prises neutres et éviter les hausses agressives");
+  }
+
+  return [...items].slice(0, 8);
+}
+
+function formatEntry(entry: PerformanceEntry, kind: PerformanceKind) {
+  if (kind === "cardio") {
+    return formatCardioMetrics(entry.cardio);
+  }
+
+  return `${entry.log.usedLoad || "-"} — ${entry.log.completedReps || "-"}`;
+}
+
+function formatPlannedTarget(exercise: Exercise) {
+  const load = exercise.plannedLoad ? `${exercise.plannedLoad} — ` : "";
+  return `${load}${exercise.target}`;
+}
+
+function formatRecentProgression(delta: number, kind: PerformanceKind) {
+  if (!delta) {
+    return "pas assez de données";
+  }
+
+  if (kind === "cardio") {
+    return `${delta > 0 ? "+" : ""}${formatNumber(delta)} pts cardio`;
+  }
+
+  if (Math.abs(delta) < 50) {
+    return `${delta > 0 ? "+" : ""}${formatKg(delta)}`;
+  }
+
+  return `${delta > 0 ? "+" : ""}${Math.round(delta)} kg de volume`;
+}
+
+function formatCardioMetrics(metrics?: CardioMetrics) {
+  if (!metrics || !Object.values(metrics).some((value) => value !== undefined)) {
+    return "Aucune donnée";
+  }
+
+  return [
+    metrics.durationMin ? `${metrics.durationMin} min` : undefined,
+    metrics.speedKmh ? `${formatNumber(metrics.speedKmh)} km/h` : undefined,
+    metrics.incline ? `${formatNumber(metrics.incline)} %` : undefined,
+    metrics.distanceKm ? `${formatNumber(metrics.distanceKm)} km` : undefined,
+    metrics.rounds ? `${metrics.rounds} rounds` : undefined
+  ]
+    .filter(Boolean)
+    .join(" — ");
+}
+
+function formatVolume(value?: number) {
+  return value ? `${Math.round(value)} kg` : "Non calculable";
+}
+
+function parseReps(value: string) {
+  const normalized = value.toLowerCase().replace(/,/g, ".");
+  const setRep = normalized.match(/(\d+)\s*x\s*(\d+)/);
+
+  if (setRep) {
+    return { total: Number(setRep[1]) * Number(setRep[2]) };
+  }
+
+  const numbers = normalized.match(/\d+(?:\.\d+)?/g)?.map(Number) ?? [];
+  return { total: numbers.reduce((sum, number) => sum + number, 0) };
+}
+
+function parseKg(value?: string) {
+  if (!value) {
+    return undefined;
+  }
+
+  const match = value.match(/(\d+(?:[,.]\d+)?)\s*kg/i) ?? value.match(/(\d+(?:[,.]\d+)?)/);
+  return match ? Number(match[1].replace(",", ".")) : undefined;
+}
+
+function parseCardioMetrics(value: string): CardioMetrics {
+  const duration = value.match(/(\d+)(?:\s*-\s*(\d+))?\s*min/i);
+  const speed = value.match(/(\d+(?:[,.]\d+)?)\s*km\/h/i);
+  const incline = value.match(/(\d+(?:[,.]\d+)?)\s*%/i);
+  const distance = value.match(/(\d+(?:[,.]\d+)?)\s*km(?!\/h)/i);
+  const rounds = value.match(/(\d+)\s*round/i);
+
+  return {
+    distanceKm: distance ? Number(distance[1].replace(",", ".")) : undefined,
+    durationMin: duration ? Number(duration[2] ?? duration[1]) : undefined,
+    incline: incline ? Number(incline[1].replace(",", ".")) : undefined,
+    rounds: rounds ? Number(rounds[1]) : undefined,
+    speedKmh: speed ? Number(speed[1].replace(",", ".")) : undefined
+  };
+}
+
+function cardioScore(metrics: CardioMetrics) {
+  return (
+    (metrics.durationMin ?? 0) +
+    (metrics.speedKmh ?? 0) * 2 +
+    (metrics.incline ?? 0) * 1.5 +
+    (metrics.distanceKm ?? 0) * 5 +
+    (metrics.rounds ?? 0) * 2
+  );
+}
+
+function formatKg(value: number) {
+  return `${formatNumber(value)} kg`;
+}
+
+function formatNumber(value: number) {
+  return Number.isInteger(value) ? String(value) : value.toFixed(1).replace(".", ",");
+}

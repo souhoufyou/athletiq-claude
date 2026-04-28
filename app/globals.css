@@ -1,0 +1,288 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+  background: #08090b;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  min-height: 100%;
+  background: #08090b;
+}
+
+body {
+  min-height: 100%;
+  margin: 0;
+  background:
+    linear-gradient(145deg, rgba(255, 90, 0, 0.2) 0%, rgba(255, 90, 0, 0.06) 18%, transparent 42%),
+    linear-gradient(180deg, #07080a 0%, #0d0f12 44%, #111319 100%);
+  color: #f6f7f8;
+  font-family:
+    Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+body::before {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  content: "";
+  background:
+    linear-gradient(115deg, rgba(255, 255, 255, 0.055), transparent 22%, transparent 70%, rgba(255, 90, 0, 0.08)),
+    repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.025) 0 1px, transparent 1px 18px);
+  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.95), transparent 82%);
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+}
+
+button {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+input,
+textarea,
+select {
+  font-size: 16px;
+}
+
+::selection {
+  background: rgba(255, 90, 0, 0.35);
+  color: #fff;
+}
+
+.safe-bottom {
+    padding-bottom: calc(5.8rem + env(safe-area-inset-bottom));
+  }
+
+  .rounded-md {
+    border-radius: 0.9rem;
+  }
+
+  .rounded-lg {
+    border-radius: 1rem;
+  }
+
+  .rounded-xl {
+    border-radius: 1.25rem;
+  }
+
+  .rounded-2xl {
+    border-radius: 1.45rem;
+  }
+
+  .shadow-soft {
+    box-shadow: 0 18px 55px rgba(0, 0, 0, 0.38);
+  }
+
+  .bg-white,
+  .bg-white\/80,
+  .bg-white\/90,
+  .bg-white\/95 {
+    background:
+      linear-gradient(180deg, rgba(32, 35, 41, 0.98), rgba(20, 22, 27, 0.98)) !important;
+  }
+
+  .bg-mist {
+    background-color: #1a1d22 !important;
+  }
+
+  .bg-ink {
+    background:
+      linear-gradient(180deg, rgba(26, 28, 34, 0.98), rgba(9, 10, 13, 0.98)) !important;
+  }
+
+  .text-ink {
+    color: #f6f7f8 !important;
+  }
+
+  .text-ink\/50 {
+    color: rgba(246, 247, 248, 0.5) !important;
+  }
+
+  .text-ink\/60 {
+    color: rgba(246, 247, 248, 0.62) !important;
+  }
+
+  .text-ink\/65 {
+    color: rgba(246, 247, 248, 0.65) !important;
+  }
+
+  .text-ink\/70 {
+    color: rgba(246, 247, 248, 0.72) !important;
+  }
+
+.text-moss {
+    color: #aab2bc !important;
+  }
+
+  .text-sky {
+    color: #ff7a18 !important;
+  }
+
+  .bg-sky\/10 {
+    background-color: rgba(255, 122, 24, 0.1) !important;
+  }
+
+  .bg-sky\/20 {
+    background-color: rgba(255, 122, 24, 0.2) !important;
+  }
+
+  .border-sky\/20 {
+    border-color: rgba(255, 122, 24, 0.22) !important;
+  }
+
+  .focus\:border-sky:focus {
+    border-color: #ff7a18 !important;
+  }
+
+  .border-black\/10 {
+    border-color: rgba(255, 255, 255, 0.1) !important;
+  }
+
+  .border-white\/15 {
+    border-color: rgba(255, 255, 255, 0.14) !important;
+  }
+
+  .hover\:bg-black\/5:hover {
+    background-color: rgba(255, 255, 255, 0.06) !important;
+  }
+
+  input,
+  textarea,
+  select {
+    border-color: rgba(255, 255, 255, 0.1) !important;
+    background-color: #101216 !important;
+    color: #f6f7f8 !important;
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: rgba(246, 247, 248, 0.42);
+  }
+
+  section,
+  article {
+    border-color: rgba(255, 255, 255, 0.1);
+  }
+
+  .premium-gradient {
+    background:
+      linear-gradient(145deg, rgba(255, 90, 0, 0.34), rgba(255, 122, 24, 0.08) 36%, rgba(255, 255, 255, 0.03)),
+      linear-gradient(180deg, rgba(31, 34, 41, 0.98), rgba(10, 11, 14, 0.98));
+  }
+
+  .premium-action {
+    background: linear-gradient(180deg, #ff7a18, #ff4d00);
+    color: #fff;
+    box-shadow: 0 14px 34px rgba(255, 90, 0, 0.24);
+  }
+
+.premium-card {
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background:
+      linear-gradient(180deg, rgba(32, 35, 41, 0.96), rgba(18, 20, 25, 0.96));
+    box-shadow: 0 18px 55px rgba(0, 0, 0, 0.38);
+  }
+
+  /* ---- Card variants used across pages ---- */
+
+  .card-dark {
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: linear-gradient(180deg, rgba(28, 31, 38, 0.98), rgba(16, 18, 23, 0.98));
+    border-radius: 1.25rem;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+  }
+
+  .card-metric {
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.04);
+    border-radius: 0.9rem;
+  }
+
+  /* Override Tailwind opacity utilities that appear transparent on dark bg */
+  .bg-white\/8 {
+    background-color: rgba(255, 255, 255, 0.08) !important;
+  }
+  .bg-white\/12 {
+    background-color: rgba(255, 255, 255, 0.12) !important;
+  }
+
+  /* Sea / success colour palette */
+  .bg-sea {
+    background-color: #24c07a !important;
+  }
+  .text-sea {
+    color: #24c07a !important;
+  }
+  .bg-sea\/10 {
+    background-color: rgba(36, 192, 122, 0.1) !important;
+  }
+  .bg-sea\/15 {
+    background-color: rgba(36, 192, 122, 0.15) !important;
+  }
+  .border-sea\/20 {
+    border-color: rgba(36, 192, 122, 0.2) !important;
+  }
+
+  /* Amber colour palette */
+  .text-amber {
+    color: #f59e0b !important;
+  }
+  .bg-amber\/10 {
+    background-color: rgba(245, 158, 11, 0.1) !important;
+  }
+  .bg-amber\/15 {
+    background-color: rgba(245, 158, 11, 0.15) !important;
+  }
+  .bg-amber\/20 {
+    background-color: rgba(245, 158, 11, 0.2) !important;
+  }
+  .border-amber\/20 {
+    border-color: rgba(245, 158, 11, 0.2) !important;
+  }
+  .bg-amber {
+    background-color: #f59e0b !important;
+  }
+  .text-amber {
+    color: #f59e0b !important;
+  }
+
+  /* Coral colour palette */
+  .text-coral {
+    color: #ff5a00 !important;
+  }
+  .bg-coral {
+    background-color: #ff5a00 !important;
+  }
+  .bg-coral\/10 {
+    background-color: rgba(255, 90, 0, 0.1) !important;
+  }
+  .bg-coral\/15 {
+    background-color: rgba(255, 90, 0, 0.15) !important;
+  }
+  .border-coral\/20 {
+    border-color: rgba(255, 90, 0, 0.2) !important;
+  }
+
+  /* Stronger section separation */
+  .section-card {
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: linear-gradient(180deg, rgba(26, 29, 36, 0.95), rgba(14, 16, 20, 0.95));
+    border-radius: 1.25rem;
+    padding: 1.25rem;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+  }
